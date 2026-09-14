@@ -1,0 +1,110 @@
+# TradeVector
+
+Stock market simulator for NSE/BSE equity. Cost-honest paper trading — the point
+is measuring prediction accuracy net of real Indian brokerage charges.
+
+## Where things are
+
+Read the specific section a task needs. Do NOT load whole documents by default.
+
+Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
+**COST** = `docs/tradeVector-appendix-C-cost-audit.md`,
+**TESTING** = `docs/tradeVector-appendix-D-testing.md`,
+**SPRINT** = `docs/tradeVector-30day-sprint-plan.md`.
+
+| Topic | Location |
+|---|---|
+| Realism model, what we do and don't simulate | CHARTER §2 |
+| Market data constraints, Yahoo delay | CHARTER §3 |
+| Charge structure and rates | skill `indian-charges` |
+| Order lifecycle, fill model, order types | CHARTER §5 |
+| Corporate actions | CHARTER §6 |
+| Market sessions, holidays, timezone | CHARTER §7 |
+| Full database schema | CHARTER §9 (implemented in `lib/db/schema.ts`) |
+| Money representation rules | CHARTER §10 (implemented in `lib/money.ts`) |
+| Background jobs, cron design | COST §C.4 + `docs/deployment.md` §3 |
+| UI spec, trade window layout | CHARTER §13 |
+| PWA and responsive rules | CHARTER §14 |
+| Analytics metric definitions | CHARTER §15 |
+| Test strategy, seams, fixtures | TESTING |
+| Settled tech choices | `docs/DECISIONS.md` |
+| This week's scope | SPRINT §4 |
+| Neon/Vercel setup, free-tier limits, storage budget | `docs/deployment.md` |
+| Daily workflow, review discipline | `docs/operators-manual.md` |
+
+## Commands
+
+- Dev:            `npm run dev`
+- Dev (market open, replay data): `npm run dev:market`
+- Verify:         `npm run verify`  (typecheck + lint + test)
+- Test only:      `npm run test`
+- Reset local DB: `npm run db:reset`
+- Migrate:        `npx drizzle-kit push`
+
+## Non-negotiable rules
+
+- IMPORTANT: All money is `BIGINT` paise. Never float, never `Number` for money.
+  Use the `Paise` branded type and helpers in `lib/money.ts`.
+- IMPORTANT: `new Date()` and `Date.now()` are banned outside `lib/time/clock.ts`.
+  All time comes from the injected `Clock`. Market-hours logic uses `MarketClock`.
+- IMPORTANT: `orders`, `trades`, and `ledger_entries` are APPEND ONLY.
+  Never write an UPDATE against them. Corrections are new reversal rows.
+- All market data goes through the `QuoteProvider` interface in
+  `lib/market/provider.ts`. Never call Yahoo directly. Tests use `FixtureProvider`.
+- Timestamps stored UTC, rendered IST. Trading-day logic uses IST calendar days.
+- Charge calculations live in `lib/charges/`. Pure functions, no I/O, no DB.
+  Any change must pass `lib/charges/__tests__/reference-cases.ts`.
+
+## Platform constraints
+
+- Long-running or loop-fetching work belongs in `scripts/jobs/` and runs via
+  GitHub Actions, NOT in an API route. Reason: job code stays version-controlled
+  with the schema, runs identically locally, and costs zero Vercel invocations.
+  (Note: the "10-second Hobby timeout" in COST §C.4 is out of date — Vercel
+  documents 300s for Hobby with Fluid compute, on by default for new projects.
+  See `docs/deployment.md` §7.1. The jobs-in-Actions rule still stands.)
+- Neon Free caps compute at 100 CU-hours/month and storage at 0.5 GB.
+  Never add a keepalive that pings more often than a few times a day — an
+  always-on compute exhausts the month's budget in ~16 days. Never poll quotes
+  when the market is closed or the tab is hidden. See `docs/deployment.md` §4.
+- Analytics read from a precomputed cache table. Never aggregate across the
+  full trades table on request.
+- All jobs must be idempotent — safe to run twice.
+
+## Domain gotchas
+
+- DP charge is per scrip per DAY, not per trade. Two sells of the same scrip
+  on one day = one charge.
+- Yahoo prices are ~15 min delayed. Never present them as live; always show
+  the quote timestamp.
+- Intraday brokerage is `min(0.03% of turnover, ₹20)` — the cap, not a flat fee.
+- STT: delivery 0.1% both sides; intraday 0.025% sell side only.
+- Stamp duty is buy side only.
+
+## Style
+
+- TypeScript strict. No `any`.
+- Server Actions over API routes unless an external caller needs it.
+- Drizzle, not raw SQL, except in analytics queries.
+- Tests: Vitest. Unit tests for pure logic, integration tests for DB paths.
+  Tests must run offline with no market open, in under 10 seconds.
+
+## Working agreement
+
+- Write tests before implementation for anything touching money or time.
+- Run `npm run verify` and iterate until green before saying a task is done.
+- Show test output as evidence, don't just assert success.
+- If a task isn't in SPRINT §4 for this week, ask before building it.
+- `npm run audit` greps for invariant violations the linter cannot see
+  (raw `new Date()`, UPDATEs against append-only tables, direct Yahoo calls,
+  `any`). CI runs it on every push.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

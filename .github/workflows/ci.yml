@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # typecheck + lint + test. Tests run offline against no database, so no
+      # secrets are needed here.
+      - run: npm run verify
+
+      # Grep-level enforcement of the CLAUDE.md invariants a linter cannot see.
+      - run: npm run audit
+
+      - name: Production build
+        run: npm run build
+        env:
+          # Build-time only. The real values live in Vercel's project settings.
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/tradevector_ci
+          AUTH_SECRET: ci-build-secret-not-used-at-runtime

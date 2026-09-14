@@ -1,0 +1,50 @@
+/**
+ * Seam 2 — market data (Appendix C §C.8, Appendix D §D.3).
+ *
+ * Yahoo Finance is an unofficial dependency with no SLA. Every quote in the
+ * app goes through this interface so that replacing the source is a one-file
+ * change rather than a rewrite. Nothing outside `lib/market/` may call Yahoo.
+ *
+ * The implementations land in week 2 of the sprint; the interface exists from
+ * commit one, which is the point.
+ */
+
+import type { Paise } from '@/lib/money';
+
+export interface Quote {
+  symbol: string;
+  exchange: 'NSE' | 'BSE';
+  ltpPaise: Paise;
+  prevClosePaise: Paise | null;
+  dayOpenPaise: Paise | null;
+  dayHighPaise: Paise | null;
+  dayLowPaise: Paise | null;
+  volume: number | null;
+  /** Source timestamp, NOT fetch time. Rendered next to every price. */
+  quoteTime: Date;
+  source: string;
+}
+
+export interface Candle {
+  start: Date;
+  openPaise: Paise;
+  highPaise: Paise;
+  lowPaise: Paise;
+  closePaise: Paise;
+  volume: number;
+}
+
+export interface QuoteProvider {
+  readonly name: string;
+  getQuote(symbol: string): Promise<Quote | null>;
+  getQuotes(symbols: string[]): Promise<Map<string, Quote>>;
+  getCandles(symbol: string, from: Date, to: Date): Promise<Candle[]>;
+}
+
+/**
+ * How stale a quote is, in seconds. The UI never presents a price without
+ * this — Charter §3: never let delayed data look live.
+ */
+export function quoteAgeSeconds(quote: Quote, now: Date): number {
+  return Math.max(0, Math.floor((now.getTime() - quote.quoteTime.getTime()) / 1000));
+}

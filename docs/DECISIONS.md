@@ -1,0 +1,76 @@
+# TradeVector — Decisions Log
+
+Every open question from Charter §20, pre-filled with the recommended answer.
+**Spend 15 minutes: change what you disagree with, delete this line, commit.**
+
+Once committed, these are settled. Claude Code reads this file instead of
+re-litigating architecture mid-sprint. If you change one later, add a dated
+entry at the bottom rather than editing history.
+
+---
+
+## Locked for v0.1
+
+| # | Decision | Answer | Rationale |
+|---|---|---|---|
+| 1 | Framework | **Next.js 15+ (App Router), TypeScript strict** | One repo, Server Actions remove the API layer, best PWA support, free deploy |
+| 2 | Styling | **Tailwind CSS + shadcn/ui** | Kite's UI is dense and utilitarian; you own the component code |
+| 3 | Database | **PostgreSQL on Neon (free tier)** | Relational ledger needs transactions and integrity. Scale-to-zero fits a single-user app. Branching makes agentic schema work safe. |
+| 4 | ORM | **Drizzle** | Lighter than Prisma, SQL-native, better serverless cold starts |
+| 5 | Auth | **Auth.js v5, credentials provider, argon2id** | Free, self-contained, no third-party dependency |
+| 6 | Validation | **Zod** | Shared schemas client and server |
+| 7 | Testing | **Vitest** (unit + integration). No Playwright in month 1. | E2E is slow and brittle; defer |
+| 8 | Server state | **TanStack Query** | Polling and caching is exactly the LTP problem |
+| 9 | Client state | **Zustand** | Trade window + watchlist UI state, no boilerplate |
+| 10 | Hosting | **Vercel Hobby** | Free forever, non-commercial clause is fine for personal use |
+| 11 | Domain | **Vercel subdomain** for v0.1 | Custom domain is ₹700/yr of vanity; add later |
+| 12 | Market data | **Yahoo Finance** via `YahooProvider` | Only free source with full NSE+BSE coverage. ~15 min delayed. |
+| 13 | Data abstraction | **`QuoteProvider` interface from commit one** | Yahoo is unofficial with no SLA; make the swap a one-file change |
+| 14 | Money type | **`BIGINT` paise, `Paise` branded type** | Float arithmetic on layered percentage charges produces visible errors |
+| 15 | Charts | **None in v0.1** | TradingView exists and is free |
+| 16 | Journal at entry | **Required — blocks order submission** | Cannot be backfilled. The behavioural analytics depend entirely on it. |
+| 17 | Multi-user | **Schema is user-scoped; no multi-user UI** | `user_id` on every table is 90% of the work and costs nothing now |
+| 18 | Repo visibility | **Private until Phase 4** | Public repos have their own Actions-cron expiry rules; also you'll want to polish before it's a portfolio piece |
+| 19 | Cron / scheduled work | **GitHub Actions runs the job script directly against Neon** | Vercel Hobby's 10s function timeout can't hold candle reconstruction |
+| 20 | Analytics computation | **Precomputed nightly into a cache table** | Same timeout reason; also much faster to render |
+
+---
+
+## Deferred to month 2+
+
+| # | Decision | Provisional answer | Revisit when |
+|---|---|---|---|
+| 21 | Intraday fill realism | Hybrid: delayed LTP for display, **candle reconstruction** for fills and SL/TP | Building automated SL |
+| 22 | Slippage model | Fixed **5 bps**, configurable | After 30 real trades — compare to your gut |
+| 23 | MIS leverage | Single global multiplier, **default 5x** | If position sizing practice feels unrealistic |
+| 24 | T+1 settlement | **Ignore** in v0.1 | If you start caring about capital recycling |
+| 25 | Corporate actions | Manual entry + overnight-gap detection heuristic | Before your first split |
+| 26 | Auto square-off | Manual close in v0.1 | When you stop watching the market at 15:20 |
+| 27 | Export format | **CSV** (lighter, imports straight to Sheets) | Only if you want multi-sheet pivots |
+| 28 | Circuit limits / liquidity checks | Not modelled | Phase 3 |
+| 29 | Options / futures | **Out of scope entirely** | Different charge math, different margin math. Separate project. |
+
+---
+
+## Explicitly rejected
+
+| Option | Why not |
+|---|---|
+| MongoDB / document store | Financial ledger needs transactions and referential integrity |
+| Supabase | Don't need its auth/storage/realtime; Neon's branching is more useful here |
+| Separate Express/FastAPI backend | Two deploys, two repos, CORS, more surface for a solo dev |
+| Spring Boot | Heaviest option, scarce free JVM hosting. Do a *different* project in Spring for coursework. |
+| Render | Free Postgres expires after 30 days — disqualifying for a permanent trade record |
+| Cloudflare Pages/Workers | 10ms CPU ceiling and Next.js adapter gaps. Reconsider only if monetising (its free tier allows commercial use, Vercel's doesn't). |
+| Direct NSE scraping | Against their ToS, endpoints break by design, bot detection |
+| localStorage for any trade data | Data loss risk on the thing that is the entire point of the project |
+
+---
+
+## Change log
+
+Append here. Never edit rows above.
+
+| Date | Decision # | Change | Reason |
+|---|---|---|---|
+| 2026-09-14 | — | Initial log committed | Sprint start |

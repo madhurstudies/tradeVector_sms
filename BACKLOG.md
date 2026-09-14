@@ -1,0 +1,37 @@
+# Backlog
+
+Sprint plan §6: when you catch yourself scope-creeping, write it here and move
+on. Month two exists.
+
+---
+
+## Deferred by the sprint plan (month 2+)
+
+- Automated SL/TP + candle reconstruction
+- Limit orders, bracket orders
+- Full analytics dashboard + behavioural metrics
+- Benchmark vs NIFTY
+- Corporate actions handling
+- Auto square-off job
+- `ReplayProvider` + `ScaledClock` wiring
+- Playwright E2E
+- Full dev toolbar
+
+## Noticed while scaffolding
+
+- **`candles` table needs a retention policy from day one.** It is the only
+  table with growth that can actually hit the 0.5 GB Neon cap — roughly 37 KB
+  per instrument per trading day. See `docs/deployment.md` §5.3 before building
+  it.
+- **LTP polling must stop when the market is closed and when the tab is
+  hidden.** `MarketClock.isOpen()` plus the Page Visibility API. An overnight
+  polling loop is the one realistic way to burn the 100 CU-hour budget.
+- Service worker / Serwist is not wired up yet — the manifest and icons exist,
+  so the PWA is half-done. Week 4 Sunday in the plan.
+- `charge_breakdowns.profile_version` references `charge_profiles.version`, not
+  its `id`. Fine for v1 (one active profile per user), but if profile history
+  ever matters, reference the id.
+- Seed catalogue only covers the four fund-state users. `intraday@`,
+  `holdings@`, `bracket@`, `analytics@`, `split@` need the trading engine first
+  — seeding positions by hand would create rows the real code path never
+  produces.

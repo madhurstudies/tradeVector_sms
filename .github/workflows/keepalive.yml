@@ -1,0 +1,29 @@
+name: Pre-market keepalive
+
+# Wakes the Neon compute just before the market opens so the first page load of
+# the day does not pay the cold start. See docs/deployment.md §4.
+#
+# NOTE: GitHub's `schedule` triggers are best-effort — delays of 10–30 minutes
+# are common. That is fine for a warm-up. It is NOT fine for anything that must
+# happen at a specific market time; those jobs must derive their price from a
+# timestamp, never from "now" (Appendix C §C.5).
+
+on:
+  schedule:
+    - cron: '35 3 * * 1-5' # 09:05 IST, Mon–Fri
+  workflow_dispatch:
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run job:keepalive
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

@@ -1,0 +1,80 @@
+@import 'tailwindcss';
+
+/*
+ * Charter §13: dense, monochrome, information-first. Tabular data, tight rows,
+ * one accent for buy and one for sell, green/red reserved for P&L numbers and
+ * never used for chrome. No shadows, no gradients.
+ */
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
+}
+
+:root {
+  --bg: 255 255 255;
+  --bg-subtle: 249 250 251;
+  --bg-inset: 243 244 246;
+  --fg: 17 17 17;
+  --muted: 115 115 115;
+  --border: 229 229 229;
+  --buy: 66 116 255;
+  --sell: 255 92 74;
+  --profit: 6 148 85;
+  --loss: 219 57 57;
+}
+
+.dark {
+  --bg: 16 17 20;
+  --bg-subtle: 22 24 28;
+  --bg-inset: 28 30 35;
+  --fg: 235 235 235;
+  --muted: 138 138 138;
+  --border: 38 40 45;
+  --buy: 92 134 255;
+  --sell: 255 114 98;
+  --profit: 34 174 110;
+  --loss: 238 84 84;
+}
+
+@theme inline {
+  --color-bg: rgb(var(--bg));
+  --color-bg-subtle: rgb(var(--bg-subtle));
+  --color-bg-inset: rgb(var(--bg-inset));
+  --color-fg: rgb(var(--fg));
+  --color-muted: rgb(var(--muted));
+  --color-line: rgb(var(--border));
+  --color-buy: rgb(var(--buy));
+  --color-sell: rgb(var(--sell));
+  --color-profit: rgb(var(--profit));
+  --color-loss: rgb(var(--loss));
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: rgb(var(--bg));
+    color: rgb(var(--fg));
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Money and quantities must line up column-wise. */
+  .tnum {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum';
+  }
+
+  *:focus-visible {
+    outline: 2px solid rgb(var(--buy));
+    outline-offset: 2px;
+  }
+}

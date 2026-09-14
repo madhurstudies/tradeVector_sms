@@ -1,0 +1,29 @@
+name: Weekly housekeeping
+
+# Reports storage against the 0.5 GB Neon Free cap and prunes stale cached
+# quotes. Exceeding the cap makes writes fail, so this exists to make the
+# approach visible well in advance. See docs/deployment.md §5.
+#
+# Also serves a second purpose: a scheduled workflow that runs weekly keeps the
+# repository active, which matters because GitHub disables scheduled workflows
+# on repos that have seen no activity for 60 days (Appendix C §C.5).
+
+on:
+  schedule:
+    - cron: '30 2 * * 0' # 08:00 IST Sunday
+  workflow_dispatch:
+
+jobs:
+  housekeeping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run job:housekeeping
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
