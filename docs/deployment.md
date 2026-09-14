@@ -292,10 +292,51 @@ little and costs you storage you do not have.
 
 1. **[vercel.com](https://vercel.com)** → **Sign in with GitHub** → **Add New → Project**
 2. Import `tradevector`. Framework auto-detects as Next.js — change nothing.
-3. **Do not deploy yet.** Add the environment variables first, or the build
-   fails on the `lib/env.ts` guard (which is the guard working correctly).
+3. **Do not deploy yet.** Add the environment variables (§2.2) first.
 
-### 2.2 Environment variables
+If you do deploy first, the build fails with:
+
+```
+Error: FATAL: invalid environment.
+  DATABASE_URL: DATABASE_URL is required
+```
+
+That is [`lib/env.ts`](../lib/env.ts) working. It throws at module evaluation,
+which Next.js hits while collecting page data — so a missing variable fails the
+*build* rather than producing a deployment that 500s on first request. Add the
+variables and redeploy; nothing is broken.
+
+### 2.2 Function region — must match Neon ⚠
+
+**Vercel Functions default to `iad1` (Washington, D.C.) for every new project.**
+Your Neon project is in Singapore. Left alone, every database query would cross
+the Pacific — roughly 230 ms instead of ~40 ms, on every query, throwing away the
+region decision §1.1 made you care about.
+
+[`vercel.json`](../vercel.json) in the repo root pins it:
+
+```json
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["sin1"]
+}
+```
+
+`sin1` is `ap-southeast-1`, Singapore — the same region as the Neon project.
+Hobby allows a single region, which is all this needs.
+
+> **Why the database's region and not yours?** A page render makes several
+> database round trips but only one round trip back to you. Functions in Mumbai
+> (`bom1`) with the database in Singapore would pay ~40 ms × every query;
+> functions beside the database pay it once, on the response. Static assets are
+> served from whichever of Vercel's ~126 PoPs is nearest you regardless, so
+> nothing about this slows down page loads.
+
+Confirm it took effect after deploying: the deployment summary shows the
+function region, and `/api/health` reports `latencyMs` — expect double digits
+warm, not ~250.
+
+### 2.3 Environment variables
 
 Settings → **Environment Variables**. Vercel scopes each variable to
 Production / Preview / Development — use that, it is what keeps your real
@@ -303,9 +344,15 @@ trading record away from your experiments.
 
 | Variable | Production | Preview | Value |
 |---|---|---|---|
-| `DATABASE_URL` | ✅ | — | `production` branch pooled string |
+| `DATABASE_URL` | ✅ | — | `production` branch **pooled** string |
 | `DATABASE_URL` | — | ✅ | **`dev` branch** pooled string |
-| `AUTH_SECRET` | ✅ | ✅ | `npx auth secret` — a different value per scope |
+| `AUTH_SECRET` | ✅ | ✅ | a different random value per scope |
+
+Generate each secret with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
 
 > **Never point a Preview deployment at the `production` branch.** A preview is
 > code you have not reviewed yet, running against irreplaceable data.
@@ -316,7 +363,7 @@ the deploy will fail loudly rather than silently serving a bypassed login. That
 is deliberate. If a build fails with `FATAL: TV_DEV_USER is set in production`,
 the guard just saved you.
 
-### 2.3 Deploy
+### 2.4 Deploy
 
 ```bash
 npm i -g vercel
@@ -325,7 +372,7 @@ vercel          # preview deploy
 vercel --prod   # production
 ```
 
-### 2.4 Migrate the production branch
+### 2.5 Migrate the production branch
 
 `drizzle-kit push` is fine for `dev`. For production, generate SQL and review it
 before it runs:
@@ -337,7 +384,7 @@ DATABASE_URL="<production DIRECT string>" npx drizzle-kit migrate
 
 Take a snapshot first (§6). Every time.
 
-### 2.5 Verify
+### 2.6 Verify
 
 ```bash
 curl -s https://tradevector.vercel.app/api/health | jq
@@ -722,6 +769,7 @@ Neon's Free plan as documented on 14 September 2026:
 - [ ] `npm run dev` → can log in as `funded@local` and see ₹5,00,000
 - [ ] `npm run verify` green
 - [ ] GitHub repo private, under your **personal** account
+- [ ] `vercel.json` pins `regions: ["sin1"]` to match the Neon region
 - [ ] `gh secret set DATABASE_URL`
 - [ ] Vercel: `DATABASE_URL` on Production = `production` branch; on Preview = `dev` branch
 - [ ] Vercel: `AUTH_SECRET` set, different per scope
@@ -750,7 +798,9 @@ Neon's Free plan as documented on 14 September 2026:
 | Symptom | Cause | Fix |
 |---|---|---|
 | Build fails: `FATAL: TV_DEV_USER is set in production` | A dev seam reached Vercel | Delete it from Vercel env vars. The guard worked. |
-| Build fails: `FATAL: AUTH_SECRET is required in production` | Missing secret | `npx auth secret`, add to Vercel |
+| Build fails: `FATAL: AUTH_SECRET is required in production` | Missing secret | Generate one (§2.3) and add it to Vercel |
+| Build fails: `FATAL: invalid environment. DATABASE_URL: DATABASE_URL is required` | Deployed before adding env vars | Add them (§2.3) and redeploy. The guard fails the build instead of shipping an app that 500s. |
+| Every request slow (~250 ms+) even when warm | Functions in `iad1`, database in Singapore | `vercel.json` must pin `regions: ["sin1"]` (§2.2) |
 | `FATAL: test run pointed at a database whose URL does not contain "test"` | Either `TEST_DATABASE_URL` points at `dev`/`production`, or it points at the `test` branch's default `neondb` database — Neon URLs never contain the branch name | Create a `tradevector_test` database on the `test` branch and point at that (§1.5). Do not weaken the check. |
 | Integration tests skip even though `TEST_DATABASE_URL` is in `.env.local` | `lib/env.ts` skips .env loading under Vitest by design | `tests/setup.ts` reads it directly — confirm the line is present there (§1.5) |
 | `DATABASE_URL is required` from a script, but `.env.local` has it | Something read `process.env` before the loader ran | `.env.local` is loaded by `lib/env.ts` (§1.4). A new standalone script must import from `@/lib/env` — or, if it does not, load dotenv itself the way `drizzle.config.ts` does. |
