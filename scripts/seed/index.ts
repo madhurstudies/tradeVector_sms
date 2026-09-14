@@ -9,7 +9,7 @@
  * Refuses to run against a database whose URL looks like production.
  */
 
-import 'dotenv/config';
+// .env files are loaded by lib/env.ts, which every import path here reaches.
 
 import { eq, sql } from 'drizzle-orm';
 

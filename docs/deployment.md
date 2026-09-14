@@ -64,25 +64,48 @@ Neon creates a default branch called `production` (older projects: `main`).
 Appendix D §D.5 wants three databases that never mix. On Neon these are
 branches — copy-on-write, created in under a second, free up to 10 per project.
 
-```bash
-npm i -g neonctl
-neonctl auth                       # opens a browser
-
-neonctl branches list --project-id <your-project-id>
-
-# Your local coding database
-neonctl branches create --name dev --parent production
-
-# The automated test database. The name MUST contain "test" —
-# lib/db/index.ts refuses to run a test suite against a URL without it.
-neonctl branches create --name test --parent production
-```
-
 | Branch | Role | Resettable |
 |---|---|---|
 | `production` | **your real trading record** | **never** |
 | `dev` | local development | on demand (`npm run db:reset`) |
 | `test` | automated integration tests | wiped before every run |
+
+Neon gives you `production` on project creation. Create the other two.
+
+#### From the console (simplest)
+
+**Branches → Create new branch**, twice. Settings for both:
+
+| Field | `dev` | `test` |
+|---|---|---|
+| Name | `dev` | `test` — **must contain "test"**, see below |
+| **Auto-delete** | **Never** | **Never** |
+| Parent branch | `production` | `production` |
+| Data option | Branch data and schema | Branch data and schema |
+
+> ⚠️ **The Auto-delete dropdown defaults to "After 1 day."** Leave it and Neon
+> silently deletes the branch tomorrow, taking your local setup with it. Both of
+> these are permanent branches — set it to **Never**. (Auto-delete *is* the right
+> setting for the throwaway branches below.)
+
+Why `test` must have "test" in its name: [`lib/db/index.ts`](../lib/db/index.ts)
+refuses to connect when `NODE_ENV=test` and the URL does not contain the
+substring. The test suite runs `TRUNCATE` between tests — that guard is what
+stops it ever pointing at your real trades.
+
+The data option does not matter today (`production` is empty), and
+"Branch data and schema" is the non-beta choice.
+
+#### Or from the CLI
+
+```bash
+npm i -g neonctl
+neonctl auth                       # opens a browser
+
+neonctl branches list --project-id <your-project-id>
+neonctl branches create --name dev  --parent production
+neonctl branches create --name test --parent production
+```
 
 **Throwaway branches are the point of using Neon.** Before letting Claude Code
 run a risky migration:
@@ -92,6 +115,9 @@ neonctl branches create --name feat/bracket-orders --parent dev
 # ... let it break things ...
 neonctl branches delete feat/bracket-orders      # zero consequence
 ```
+
+For these, "Auto-delete after 1 day" is exactly what you want — they should
+clean themselves up.
 
 ### 1.3 Get the connection strings
 
@@ -117,23 +143,35 @@ Use the **direct** (non-pooled) host only for `pg_dump`, `psql`, and
 cp .env.example .env.local
 ```
 
-Fill in:
+Fill in two values:
 
 ```bash
 DATABASE_URL="<the dev branch pooled string>"
-AUTH_SECRET="<npx auth secret>"
+AUTH_SECRET="<see below>"
+```
+
+Generate the secret — `npx auth secret` prints a value but does **not**
+reliably write it into `.env.local`, so do it yourself:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ```
 
 Then create the schema and seed:
 
 ```bash
-npx drizzle-kit push      # creates every table from lib/db/schema.ts
-npm run db:seed           # instruments, 2026 holidays, four fixture users
+npx drizzle-kit push --force   # creates all 19 tables from lib/db/schema.ts
+npm run db:seed                # instruments, 2026 holidays, four fixture users
 npm run dev
 ```
 
+`--force` skips drizzle-kit's interactive "apply these changes?" prompt. Safe on
+an empty `dev` branch; **do not** use it against `production` — §2.4 covers the
+reviewed path for that.
+
 Open <http://localhost:3000>. You should land on `/login`. Every seed user's
-password is `tradevector-dev-password`.
+password is `tradevector-dev-password` — try `funded@local`, which starts with
+₹5,00,000.
 
 To skip the login screen entirely while developing:
 
@@ -141,7 +179,102 @@ To skip the login screen entirely while developing:
 TV_DEV_USER=dev-trader@local npm run dev
 ```
 
-### 1.5 Reduce the restore window
+> **How `.env.local` reaches the scripts.** `next dev` loads `.env` files
+> itself, but standalone scripts run through tsx (the seed script, the job
+> scripts) do not — and plain `dotenv/config` only reads `.env`, never
+> `.env.local`. So [`lib/env.ts`](../lib/env.ts) loads both explicitly, at the
+> top of the one module everything else reads `process.env` through.
+>
+> It has to live there rather than in each script: ESM evaluates imported
+> modules *before* the importing file's own statements, so a `loadDotenv()` call
+> in a script body runs after `lib/env.ts` has already tried to read
+> `DATABASE_URL` and thrown. `drizzle.config.ts` keeps its own copy because it
+> does not import `lib/env.ts`.
+
+### 1.5 Wire up the test branch
+
+Unit tests need no database and always run. Integration tests
+([`tests/integration/`](../tests/integration/)) skip themselves unless
+`TEST_DATABASE_URL` is set, which is what keeps CI offline and `npm run verify`
+under ten seconds.
+
+#### First: give the test branch a database whose name says "test"
+
+[`lib/db/index.ts`](../lib/db/index.ts) refuses to run the suite against a URL
+that does not contain the substring `test`. **Neon connection strings never
+contain the branch name** — they carry an auto-generated endpoint ID
+(`ep-xxxxx-xxxxx-...`) and, by default, the database `neondb`. So the `test`
+branch's default URL cannot satisfy the guard:
+
+```
+postgresql://...@ep-xxxxx-xxxxx-pooler.<region>.aws.neon.tech/neondb
+                 ^ endpoint id, not the branch name      database ^ no "test"
+```
+
+The database name is the one part you control, so create one named for the job.
+In the Neon console: **Branches → `test` → Databases → New Database**, named
+`tradevector_test`. Or over SQL, against the **direct** (non-pooled) host:
+
+```sql
+CREATE DATABASE tradevector_test;
+```
+
+> `CREATE DATABASE` cannot run through the `-pooler` host — PgBouncer will not
+> allow it inside a pooled transaction. Drop `-pooler` from the hostname for
+> this one statement.
+
+Now the URL ends `/tradevector_test`, the guard is satisfied, and it is
+satisfied *meaningfully* — the connection string literally names itself as the
+test database rather than passing on a coincidence.
+
+#### Then wire it up
+
+Add it to `.env.local` (pooled host, `tradevector_test` database):
+
+```bash
+TEST_DATABASE_URL="postgresql://...-pooler...aws.neon.tech/tradevector_test?sslmode=require"
+```
+
+Push the schema to it once. The `VAR=value command` prefix sets the variable for
+that single command only — it does not change `.env.local`, which still points
+`DATABASE_URL` at `dev`:
+
+```bash
+TEST_URL=$(grep -oP '(?<=^TEST_DATABASE_URL=")[^"]+' .env.local)
+DATABASE_URL="$TEST_URL" npx drizzle-kit push --force
+```
+
+Then:
+
+```bash
+npm test        # 85 tests — integration included
+```
+
+The suite truncates every table between tests, so the `test` database holds
+nothing you care about by design. Confirm the guard genuinely protects you by
+pointing it somewhere it should refuse:
+
+```bash
+DEV_URL=$(grep -oP '(?<=^DATABASE_URL=")[^"]+' .env.local)
+TEST_DATABASE_URL="$DEV_URL" npx vitest run tests/integration
+# → FATAL: test run pointed at a database whose URL does not contain "test"
+```
+
+If you ever see that message unexpectedly, fix the URL — do not weaken the
+check. It is the only thing standing between a `TRUNCATE` and your trade record.
+
+> **How the suite finds `TEST_DATABASE_URL`.** `lib/env.ts` deliberately skips
+> .env loading under Vitest, so the guard-rail tests stay hermetic — otherwise a
+> real `AUTH_SECRET` from `.env.local` would leak in and the "refuses to boot
+> without a secret" tests would pass in CI and fail on your machine.
+> [`tests/setup.ts`](../tests/setup.ts) therefore reads `.env.local` itself and
+> takes **only** `TEST_DATABASE_URL` from it.
+
+CI does not need any of this. [`ci.yml`](../.github/workflows/ci.yml) runs
+typecheck, lint, unit tests and the production build with no database and no
+secrets — integration tests skip there, as intended.
+
+### 1.6 Reduce the restore window
 
 Neon counts each branch's **history** (the point-in-time restore window) toward
 your 0.5 GB. On the Free plan, set it to the minimum your project offers:
@@ -477,7 +610,7 @@ In order of what to do first:
 
 1. **`neonctl branches list`** — delete branches you forgot about. Each one
    holds its own diverged data.
-2. **Shorten the restore window** (§1.5). Branch history counts toward storage.
+2. **Shorten the restore window** (§1.6). Branch history counts toward storage.
 3. **Prune candles** per §5.3.
 4. **Prune `price_cache`** — `housekeeping.ts` already drops rows older than 30
    days; lower the TTL if needed.
@@ -580,9 +713,13 @@ Neon's Free plan as documented on 14 September 2026:
 ### First deploy
 
 - [ ] Neon project in **ap-southeast-1**
-- [ ] `dev` and `test` branches created (`test` has "test" in its URL)
+- [ ] `dev` and `test` branches created
+- [ ] `tradevector_test` database created on the `test` branch (§1.5) — the branch name alone does **not** satisfy the guard
+- [ ] Both branches set to **Auto-delete: Never**
 - [ ] Restore window set to the minimum
-- [ ] `.env.local` filled; `npx drizzle-kit push` and `npm run db:seed` succeed
+- [ ] `.env.local` filled with `DATABASE_URL` (dev, pooled) + `AUTH_SECRET`
+- [ ] `npx drizzle-kit push --force` and `npm run db:seed` succeed
+- [ ] `npm run dev` → can log in as `funded@local` and see ₹5,00,000
 - [ ] `npm run verify` green
 - [ ] GitHub repo private, under your **personal** account
 - [ ] `gh secret set DATABASE_URL`
@@ -614,7 +751,11 @@ Neon's Free plan as documented on 14 September 2026:
 |---|---|---|
 | Build fails: `FATAL: TV_DEV_USER is set in production` | A dev seam reached Vercel | Delete it from Vercel env vars. The guard worked. |
 | Build fails: `FATAL: AUTH_SECRET is required in production` | Missing secret | `npx auth secret`, add to Vercel |
-| `FATAL: test run pointed at a database whose URL does not contain "test"` | `TEST_DATABASE_URL` points at `dev` or `production` | Point it at the `test` branch. This guard is what stops a suite truncating your trade history. |
+| `FATAL: test run pointed at a database whose URL does not contain "test"` | Either `TEST_DATABASE_URL` points at `dev`/`production`, or it points at the `test` branch's default `neondb` database — Neon URLs never contain the branch name | Create a `tradevector_test` database on the `test` branch and point at that (§1.5). Do not weaken the check. |
+| Integration tests skip even though `TEST_DATABASE_URL` is in `.env.local` | `lib/env.ts` skips .env loading under Vitest by design | `tests/setup.ts` reads it directly — confirm the line is present there (§1.5) |
+| `DATABASE_URL is required` from a script, but `.env.local` has it | Something read `process.env` before the loader ran | `.env.local` is loaded by `lib/env.ts` (§1.4). A new standalone script must import from `@/lib/env` — or, if it does not, load dotenv itself the way `drizzle.config.ts` does. |
+| `Interactive prompts require a TTY terminal` from drizzle-kit | `push` wants confirmation, shell is non-interactive | Add `--force` (safe on `dev`/`test`, never on `production`) |
+| `npx auth secret` ran but `AUTH_SECRET` is still empty | It prints the value; it does not always write the file | Generate it yourself (§1.4) and paste it in |
 | First request takes ~800 ms, then fast | Neon cold start | Expected. See §4.2. |
 | `prepared statement "s1" already exists` | Connected via the pooler without `prepare: false` | Already set in `lib/db/index.ts` — check you have not overridden it |
 | `too many connections` | Using the direct host from serverless | Use the `-pooler` host |

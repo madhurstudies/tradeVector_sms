@@ -16,7 +16,7 @@
  * Runs weekdays at 09:05 IST via GitHub Actions.
  */
 
-import 'dotenv/config';
+// .env files are loaded by lib/env.ts, which every import path here reaches.
 
 import { sql } from 'drizzle-orm';
 

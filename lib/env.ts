@@ -7,7 +7,30 @@
  * trading record.
  */
 
+import { config as loadDotenv } from 'dotenv';
 import { z } from 'zod';
+
+// `next dev` / `next build` load .env files themselves before any app code
+// runs. Standalone scripts invoked through tsx (drizzle-kit, the seed script,
+// the job scripts) have no such loader — so it happens here, in the one module
+// every other module reads process.env through. Doing it in a script's own body
+// would be too late: ESM evaluates imported modules (this one included) before
+// the importing file's own statements run.
+//
+// `.env.local` first (personal overrides), `.env` as a fallback for anything
+// not already set. Both are silent no-ops when the file is absent, which is
+// exactly the Vercel case — there the real values are already in process.env.
+// Skipped under test: the suite sets its own environment in tests/setup.ts and
+// must not inherit whatever happens to be in a developer's .env.local, or the
+// guard-rail tests below would pass in CI and fail on a machine that has one.
+//
+// Keyed on VITEST rather than NODE_ENV because those tests deliberately stub
+// NODE_ENV to 'production' to prove the guards fire — VITEST is set on the
+// process by the runner and cannot be shadowed that way.
+if (!process.env.VITEST && process.env.NODE_ENV !== 'test') {
+  loadDotenv({ path: '.env.local', quiet: true });
+  loadDotenv({ path: '.env', quiet: true });
+}
 
 /** Overrides that must never be set in production. */
 const DEV_ONLY_KEYS = ['TV_DEV_USER', 'TV_FIXED_TIME', 'TV_PROVIDER', 'TV_SCALE'] as const;
