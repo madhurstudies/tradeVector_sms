@@ -4,6 +4,23 @@ Sprint plan §5 rule 3: one line before you stop. Newest at the top.
 
 ---
 
+## 2026-09-15 (night) — legal posture, sign-up gate, rates watch
+
+**Done.** `docs/legal.md` written. Production registration now CLOSED unless
+`SIGNUP_INVITE_CODE` is set on Vercel (it is not — your account already
+exists; nobody else can register). Disclaimer footer on every page.
+`rates-watch.yml` runs Mondays: reads Zerodha's charges page, calculator
+script and the holiday calendar, fails loudly (email) if any figure differs
+from our defaults. Never changes a number — rates are snapshotted per trade.
+First run: all three sources agree. Reference: `reference/*.md` checked the
+charges-page PDF and the sample contract note; both match the engine.
+
+**Next:** Week 2 Wed — instrument master (NSE `EQUITY_L.csv` + BSE scrip
+list, both verified reachable), with `tick_paise` and series/group per
+decisions 1, 2, 4.
+
+---
+
 ## 2026-09-15 (evening) — Week 1 closed: engine verified against Zerodha's source
 
 **Done.** `npm run verify:full` green: 202 tests (179 unit, 23 integration).

@@ -108,6 +108,7 @@ This is the step the dashboard makes confusing and the CLI makes exact.
 | `DATABASE_URL` | — | ✅ | **`dev`** branch, pooled string |
 | `AUTH_SECRET` | ✅ | — | random, 32 bytes |
 | `AUTH_SECRET` | — | ✅ | a **different** random value |
+| `SIGNUP_INVITE_CODE` | optional | optional | **leave unset** — registration is then closed in production (yours exists already). Set a value of 8+ characters only to let a specific person register with it. See `docs/legal.md` |
 
 **Production** = deployments from `main`, at your real URL.
 **Preview** = every other branch and pull request — code you have not merged

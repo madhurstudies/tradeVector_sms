@@ -25,6 +25,7 @@
     "db:snapshot": "bash scripts/db/snapshot.sh",
     "job:keepalive": "tsx scripts/jobs/keepalive.ts",
     "job:housekeeping": "tsx scripts/jobs/housekeeping.ts",
+    "job:rates-watch": "tsx scripts/jobs/rates-watch.ts",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "verify:full": "npm run typecheck && npm run lint && npm run test"

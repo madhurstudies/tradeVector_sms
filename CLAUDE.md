@@ -33,6 +33,8 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
 | Neon/Vercel setup, free-tier limits, storage budget | `docs/deployment.md` |
 | Vercel deploy steps, env-var scoping, region | `docs/vercel-deployment.md` |
 | Dev tools: scenarios, price simulator, `/dev/api` | `docs/dev-tools.md` |
+| Legal posture: data-source terms, sign-up policy, why rates never auto-update | `docs/legal.md` |
+| Reference materials from the broker account, what each is for | `docs/reference-materials.md`, `reference/*.md` |
 | Daily workflow, review discipline | `docs/operators-manual.md` |
 
 ## Commands
@@ -76,6 +78,11 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
 - Analytics read from a precomputed cache table. Never aggregate across the
   full trades table on request.
 - All jobs must be idempotent — safe to run twice.
+- Charge rates and holidays never update themselves. `rates-watch.yml` alerts
+  on drift; a human changes the default, bumps the profile version, re-runs
+  the reference cases. Reason: every trade snapshots its rates (CHARTER §4.3).
+- Production registration is closed unless `SIGNUP_INVITE_CODE` is set
+  (`signupPolicy()` in `lib/env.ts`). Never open it: CHARTER §3 and `docs/legal.md`.
 
 ## Domain gotchas
 

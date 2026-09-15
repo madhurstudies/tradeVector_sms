@@ -99,3 +99,49 @@ describe('development allows dev seams', () => {
     vi.unstubAllEnvs();
   });
 });
+
+describe('signup policy (Charter §3: not publicly signup-able while serving exchange data)', () => {
+  it('is CLOSED in production when no invite code is configured', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    process.env.DATABASE_URL = 'postgres://user:pass@host/db';
+    process.env.AUTH_SECRET = 'a-real-secret';
+    delete process.env.SIGNUP_INVITE_CODE;
+
+    const mod = await import('@/lib/env');
+    expect(mod.signupPolicy()).toBe('closed');
+    vi.unstubAllEnvs();
+  });
+
+  it('requires the invite code in production when one is configured', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    process.env.DATABASE_URL = 'postgres://user:pass@host/db';
+    process.env.AUTH_SECRET = 'a-real-secret';
+    process.env.SIGNUP_INVITE_CODE = 'friends-only-2026';
+
+    const mod = await import('@/lib/env');
+    expect(mod.signupPolicy()).toBe('invite');
+    vi.unstubAllEnvs();
+    delete process.env.SIGNUP_INVITE_CODE;
+  });
+
+  it('rejects a short invite code rather than accept a guessable one', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    process.env.DATABASE_URL = 'postgres://user:pass@host/db';
+    process.env.AUTH_SECRET = 'a-real-secret';
+    process.env.SIGNUP_INVITE_CODE = 'abc';
+
+    await expect(import('@/lib/env')).rejects.toThrow(/SIGNUP_INVITE_CODE/);
+    vi.unstubAllEnvs();
+    delete process.env.SIGNUP_INVITE_CODE;
+  });
+
+  it('is open in development so the seed users and tests keep working', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    process.env.DATABASE_URL = 'postgres://user:pass@localhost/tradevector_dev';
+    delete process.env.SIGNUP_INVITE_CODE;
+
+    const mod = await import('@/lib/env');
+    expect(mod.signupPolicy()).toBe('open');
+    vi.unstubAllEnvs();
+  });
+});

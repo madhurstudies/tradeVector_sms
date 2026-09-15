@@ -57,6 +57,14 @@ const envSchema = z.object({
    */
   AUTH_SECRET: optionalString(z.string().min(1)),
 
+  /**
+   * Registration policy in production (Charter §3, legal note: the app must
+   * not be publicly signup-able while it serves exchange data). Unset →
+   * registration is CLOSED. Set → a visitor must present this code to
+   * register. Development and test are always open.
+   */
+  SIGNUP_INVITE_CODE: optionalString(z.string().min(8, 'SIGNUP_INVITE_CODE must be at least 8 characters')),
+
   // ── Dev-only seams ──
   /**
    * Email of a seed user to auto-log-in as. Never set in production.
@@ -111,3 +119,14 @@ function loadEnv() {
 }
 
 export const env = loadEnv();
+
+export type SignupPolicy = 'open' | 'invite' | 'closed';
+
+/**
+ * Who may create an account. Personal, single-user tool: production is closed
+ * by default, and opens only to holders of an invite code you set yourself.
+ */
+export function signupPolicy(): SignupPolicy {
+  if (!env.isProduction) return 'open';
+  return env.SIGNUP_INVITE_CODE ? 'invite' : 'closed';
+}

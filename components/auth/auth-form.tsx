@@ -79,7 +79,7 @@ export function LoginForm({ action }: { action: Action }) {
   );
 }
 
-export function RegisterForm({ action }: { action: Action }) {
+export function RegisterForm({ action, inviteRequired = false }: { action: Action; inviteRequired?: boolean }) {
   const [state, formAction] = useActionState(action, EMPTY_FORM_STATE);
 
   return (
@@ -147,6 +147,23 @@ export function RegisterForm({ action }: { action: Action }) {
             required
           />
         </Field>
+
+        {inviteRequired ? (
+          <Field
+            label="Invite code"
+            htmlFor="inviteCode"
+            error={state.errors?.inviteCode}
+            hint="This is a personal tool. Ask the owner for a code."
+          >
+            <Input
+              id="inviteCode"
+              name="inviteCode"
+              autoComplete="off"
+              aria-invalid={Boolean(state.errors?.inviteCode)}
+              required
+            />
+          </Field>
+        ) : null}
 
         <SubmitButton label="Create account" pendingLabel="Creating…" />
       </form>

@@ -1,0 +1,27 @@
+name: Rates watch
+
+# Charge rates and trading holidays are regulatory facts that change a few
+# times a year. This reads the broker's public pricing page, its calculator
+# script and the exchange holiday calendar once a week and FAILS if any of
+# them no longer say what lib/charges/defaults.ts and lib/market/holidays-2026.ts
+# say. A failure emails the repository owner. Nothing is changed automatically:
+# rates are snapshotted onto every trade, so a change is a human decision
+# (see scripts/jobs/rates-watch.ts and docs/legal.md).
+
+on:
+  schedule:
+    - cron: '30 3 * * 1' # 09:00 IST Monday
+  workflow_dispatch:
+
+jobs:
+  rates-watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run job:rates-watch

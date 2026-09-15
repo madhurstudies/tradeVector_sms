@@ -4,14 +4,23 @@
  * Auth server actions (Style: Server Actions over API routes).
  */
 
+import { timingSafeEqual } from 'node:crypto';
+
 import { AuthError } from 'next-auth';
 import { isRedirectError } from 'next/dist/client/components/redirect-error';
 
 import { createUser, emailExists } from '@/lib/db/queries/users';
+import { env, signupPolicy } from '@/lib/env';
 import type { FormState } from './form-state';
 import { signIn, signOut } from './index';
 import { hashPassword } from './password';
 import { fieldErrors, loginSchema, registerSchema } from './validation';
+
+/** Constant-time string comparison so the invite code cannot be guessed a character at a time. */
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length || a.length === 0) return false;
+  return timingSafeEqual(Buffer.from(a), Buffer.from(b));
+}
 
 export async function registerAction(
   _prev: FormState,
@@ -22,9 +31,19 @@ export async function registerAction(
     displayName: String(formData.get('displayName') ?? ''),
     password: String(formData.get('password') ?? ''),
     confirmPassword: String(formData.get('confirmPassword') ?? ''),
+    inviteCode: String(formData.get('inviteCode') ?? ''),
   };
 
   const echo = { email: raw.email, displayName: raw.displayName };
+
+  // Enforced here, not only on the page: the page can be bypassed, this cannot.
+  const policy = signupPolicy();
+  if (policy === 'closed') {
+    return { ok: false, message: 'Registration is closed. This is a personal, single-user tool.', values: echo };
+  }
+  if (policy === 'invite' && !safeEqual(raw.inviteCode.trim(), env.SIGNUP_INVITE_CODE ?? '')) {
+    return { ok: false, errors: { inviteCode: 'Invite code is not valid' }, values: echo };
+  }
 
   const parsed = registerSchema.safeParse(raw);
   if (!parsed.success) {

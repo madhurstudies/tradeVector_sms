@@ -58,7 +58,7 @@ const NO_RAW_MONEY = [
 ];
 
 const config = [
-  { ignores: ['.next/**', 'node_modules/**', 'drizzle/**', 'next-env.d.ts'] },
+  { ignores: ['.next/**', 'node_modules/**', 'drizzle/**', 'next-env.d.ts', 'tests/fixtures/**'] },
 
   ...nextCoreWebVitals,
   ...nextTypescript,

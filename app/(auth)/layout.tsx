@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { DevBanner } from '@/components/dev-banner';
+import { Disclaimer } from '@/components/disclaimer';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { getCurrentUser } from '@/lib/auth/session';
 
@@ -25,9 +26,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
         <div className="w-full max-w-sm">{children}</div>
       </main>
 
-      <footer className="border-t border-line px-4 py-3 text-center text-[11px] text-muted">
-        Paper trading only. No real money, no real orders.
-      </footer>
+      <Disclaimer />
     </div>
   );
 }

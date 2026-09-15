@@ -44,6 +44,7 @@ Last updated: **15 Sep 2026, evening** (sprint day 2 of 30) — Week 1 complete
 | Dev tools: `/dev` scenario runner, price simulator, inspect panel, charge calculator, JSON API | ✅ | `app/dev/`, `lib/dev/` |
 | GitHub Actions: CI, pre-market keepalive, weekly housekeeping | ✅ | `.github/workflows/` |
 | Health endpoint with seed-leak assertion | ✅ | `app/api/health/route.ts` |
+| Legal controls: production sign-up closed by default (invite code), disclaimer on every page, weekly `rates-watch` that alerts on published-rate or holiday drift | ✅ | `lib/env.ts` `signupPolicy()`, `components/disclaimer.tsx`, `scripts/jobs/rates-watch.ts`, `docs/legal.md` |
 
 ---
 

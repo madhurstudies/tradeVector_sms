@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { DevBanner } from '@/components/dev-banner';
+import { Disclaimer } from '@/components/disclaimer';
 import { MarketStatus } from '@/components/market-status';
 import { DesktopNav, MobileNav } from '@/components/nav';
 import { SessionMenu } from '@/components/session-menu';
@@ -40,6 +41,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-5 pb-20 md:pb-5">
         {children}
       </main>
+
+      {/* Above the mobile tab bar, so it is never covered. */}
+      <Disclaimer className="mb-16 md:mb-0" />
 
       <MobileNav />
     </div>
