@@ -17,3 +17,6 @@ tsconfig.tsbuildinfo
 
 # Dev-tools runtime state (lib/dev/state.ts)
 .dev-state.json
+
+# Vitest reporter output
+.vitest/

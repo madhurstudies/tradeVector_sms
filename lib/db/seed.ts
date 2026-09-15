@@ -19,13 +19,13 @@ import { createUser } from '@/lib/db/queries/users';
 import {
   chargeProfiles,
   instruments,
-  marketHolidays,
   users,
   watchlistItems,
   watchlists,
 } from '@/lib/db/schema';
 import { SEED_INSTRUMENTS, SEED_PASSWORD, SEED_USERS } from '@/lib/db/seed-data';
-import { NSE_HOLIDAYS_2026 } from '@/lib/market/holidays-2026';
+import { invalidateMarketClock } from '@/lib/market';
+import { syncHolidays } from '@/lib/market/holidays';
 import { rupeesToPaise } from '@/lib/money';
 import { clock } from '@/lib/time';
 
@@ -43,17 +43,9 @@ export async function wipeSeedData(): Promise<void> {
 }
 
 async function seedHolidays(): Promise<number> {
-  await db
-    .insert(marketHolidays)
-    .values(
-      NSE_HOLIDAYS_2026.map((h) => ({
-        holidayDate: h.date,
-        exchange: 'NSE',
-        description: h.description,
-      })),
-    )
-    .onConflictDoNothing();
-  return NSE_HOLIDAYS_2026.length;
+  const report = await syncHolidays();
+  invalidateMarketClock();
+  return report.upserted;
 }
 
 async function seedInstruments(): Promise<number> {

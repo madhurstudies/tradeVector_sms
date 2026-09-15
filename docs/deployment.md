@@ -419,7 +419,7 @@ Three workflows, already in `.github/workflows/`:
 |---|---|---|
 | `ci.yml` | every push + PR | `npm run verify`, `npm run audit`, production build |
 | `keepalive.yml` | 09:05 IST, Mon–Fri | wake the Neon compute before you trade (§4) |
-| `housekeeping.yml` | 08:00 IST Sunday | storage report + prune stale quotes (§5) |
+| `housekeeping.yml` | 08:00 IST Sunday | sync `market_holidays` from `lib/market/holidays-2026.ts`, storage report, prune stale quotes (§5) |
 
 Add the one secret they need:
 

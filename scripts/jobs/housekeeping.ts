@@ -21,6 +21,7 @@ import { lt, sql } from 'drizzle-orm';
 
 import { db } from '@/lib/db';
 import { priceCache } from '@/lib/db/schema';
+import { syncHolidays } from '@/lib/market/holidays';
 import { clock } from '@/lib/time';
 import { runJob } from './_runner';
 
@@ -32,6 +33,11 @@ const STORAGE_WARN_FRACTION = 0.7;
 const FREE_PLAN_BYTES = 0.5 * 1024 ** 3;
 
 await runJob('housekeeping', async ({ log }) => {
+  // Reference data first: the holiday table must equal the version-controlled
+  // list, or MarketClock lies about trading days. Idempotent.
+  const holidays = await syncHolidays();
+  log(`holidays ${holidays.year}: ${holidays.upserted} synced, ${holidays.removed} stale removed`);
+
   const cutoff = new Date(clock.now().getTime() - PRICE_CACHE_TTL_DAYS * 86_400_000);
 
   const pruned = await db.delete(priceCache).where(lt(priceCache.fetchedAt, cutoff)).returning({

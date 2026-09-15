@@ -14,6 +14,11 @@ import type { QuoteProvider } from './provider';
 let cached: { clock: MarketClock; loadedAt: number } | null = null;
 const HOLIDAY_TTL_MS = 60 * 60 * 1000; // an hour; the list changes annually
 
+/** Drop the cached holiday set — after a reseed, so the dev tools see the new table at once. */
+export function invalidateMarketClock(): void {
+  cached = null;
+}
+
 /**
  * The app's MarketClock, with holidays loaded from the database.
  *
