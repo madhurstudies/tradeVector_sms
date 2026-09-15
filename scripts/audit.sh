@@ -46,7 +46,7 @@ check "no 'any' type annotations" \
       ':\s*any\b|<any>|as any'
 
 check "no parseFloat/Number() on a paise value" \
-      '(parseFloat|Number)\([A-Za-z_.]*[Pp]aise'
+      '(^|[^A-Za-z])(parseFloat|Number)\([A-Za-z_.]*[Pp]aise'
 
 echo
 if [[ $FAIL -eq 0 ]]; then

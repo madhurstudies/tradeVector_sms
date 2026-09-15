@@ -6,7 +6,9 @@ import { calculateCharges, roundTrip } from '../engine';
 import { REFERENCE_CASES, ROUND_TRIP_CASE } from './reference-cases';
 
 /**
- * Charter Appendix A. CLAUDE.md: any change to lib/charges/ must pass this.
+ * Charter Appendix A, verified against Zerodha's calculator source (see the
+ * header of reference-cases.ts). CLAUDE.md: any change to lib/charges/ must
+ * pass this.
  *
  * Each case asserts EVERY line, not just the total — a wrong line that
  * happens to net out to the right total is still a wrong engine.
@@ -32,11 +34,8 @@ describe('reference cases (Charter Appendix A)', () => {
         b.stampDutyPaise + b.gstPaise + b.dpChargePaise;
       expect(b.totalPaise).toBe(sum);
 
-      if (c.charterSays) {
-        // Within a few paise of the charter's "≈" figure: a gross error would
-        // be tens of rupees, a rounding-policy difference is single paise.
-        expect(Math.abs(b.totalPaise - c.charterSays.totalPaise)).toBeLessThanOrEqual(3);
-      }
+      // Exactly what zerodha.com/brokerage-calculator shows (it has no DP line).
+      expect(b.totalPaise - b.dpChargePaise, 'Zerodha calculator total').toBe(c.zerodhaCalculator.totalPaise);
     });
   }
 
@@ -47,14 +46,13 @@ describe('reference cases (Charter Appendix A)', () => {
     expect(rt.entry.totalPaise).toBe(e.entryTotalPaise);
     expect(rt.exit.totalPaise).toBe(e.exitTotalPaise);
     expect(rt.entry.brokeragePaise + rt.exit.brokeragePaise).toBe(e.brokerageTotalPaise); // ₹40
+    expect(rt.entry.sttPaise + rt.exit.sttPaise).toBe(e.sttTotalPaise); // ₹25, not ₹25.25
+    expect(rt.entry.exchangeTxnPaise + rt.exit.exchangeTxnPaise).toBe(e.exchangeTotalPaise); // ₹6.17
+    expect(rt.entry.gstPaise + rt.exit.gstPaise).toBe(e.gstTotalPaise); // ₹8.35
     expect(rt.grossPnlPaise).toBe(e.grossPnlPaise); // ₹1,000
-    expect(rt.totalChargesPaise).toBe(e.totalChargesPaise);
-    expect(rt.netPnlPaise).toBe(e.netPnlPaise);
+    expect(rt.totalChargesPaise).toBe(e.totalChargesPaise); // ₹82.72 — Charter §4.2, the Week 1 gate
+    expect(rt.netPnlPaise).toBe(e.netPnlPaise); // ₹917.28
     expect(rt.netPnlPaise).toBe(rt.grossPnlPaise - rt.totalChargesPaise);
-
-    // Charter: ≈ ₹82.72. Ours: ₹82.73. One paisa of GST rounding — see the
-    // charterSays note. A real error would be rupees, not a paisa.
-    expect(Math.abs(rt.totalChargesPaise - ROUND_TRIP_CASE.charterSays.totalChargesPaise)).toBeLessThanOrEqual(1);
   });
 
   it('#5 equals #4 minus exactly ₹15.34', () => {

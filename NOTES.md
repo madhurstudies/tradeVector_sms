@@ -4,6 +4,46 @@ Sprint plan §5 rule 3: one line before you stop. Newest at the top.
 
 ---
 
+## 2026-09-15 (evening) — Week 1 closed: engine verified against Zerodha's source
+
+**Done.** `npm run verify:full` green: 202 tests (179 unit, 23 integration).
+Week 1 gate met exactly — `roundTrip()` returns **₹82.72** for the charter's
+reference trade. Migration `0001` applied to dev, test and production.
+
+**What Wednesday's task actually found.** Instead of typing presets into
+zerodha.com's calculator, I read the calculator's JavaScript
+(`zerodha.com/static/js/brokerage.js`). Three of its rules differ from the
+charter's prose, and they are why "≈ ₹30.25" and "≈ ₹82.72" never agreed:
+
+- STT and stamp duty are `Math.round`ed to the **rupee** after the paisa step.
+- NSE has an **IPFT** levy (₹10/crore) rounded on its own and added to the
+  exchange line. BSE has none. New profile column `ipft_nse_bps`.
+- GST is rounded to the nearest paisa on the rounded lines — what we had.
+
+With those, every Appendix A case equals the calculator to the paisa, and
+the charter's ₹917.28 net is reproduced exactly. Its ₹30.25 example is
+simply pre-IPFT (live: ₹30.34). Transcription and rules: header of
+`lib/charges/__tests__/reference-cases.ts`.
+
+**Also closed today:**
+
+- Tuesday's lint rule — raw arithmetic on `*Paise` names, `Math.round` on
+  them and `as Paise` are lint errors outside `lib/money.ts`. Four new
+  helpers (`roundToUnit`, `roundToRupee`, `divCeil`, `ratioBps`) replaced the
+  seven sites it flagged. `tests/unit/lint-money.test.ts` runs the real
+  config against snippets.
+- The holiday list was wrong in 6 of 17 rows (Holi, Bakri Eid, Ganesh
+  Chaturthi, Diwali on the wrong day; Jan 15 and Moharram missing; three
+  weekend dates). Verified against the exchange calendar; `syncHolidays()`
+  now replaces the year on seed and on weekly housekeeping, so production
+  self-corrects. Unit test refuses weekend dates.
+
+**Next:** run `gh workflow run housekeeping.yml` once so production gets the
+holiday table (or wait for Sunday). Then Week 2: instrument master,
+`YahooProvider`, search, watchlist, Funds page. Thu 17 – Sun 20 are free.
+
+---
+
 ## 2026-09-15 — Charge engine, dev tools, production deploy
 
 **Done.** `npm run verify:full` green: 174 tests (153 unit, 21 integration).

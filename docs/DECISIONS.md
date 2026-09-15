@@ -74,3 +74,7 @@ Append here. Never edit rows above.
 | Date | Decision # | Change | Reason |
 |---|---|---|---|
 | 2026-09-14 | — | Initial log committed | Sprint start |
+| 2026-09-15 | Charter §4.3 rule 3 | STT and stamp duty round to the nearest **rupee**, not paisa; NSE exchange line is transaction charge + IPFT (₹10/crore), each rounded separately | Zerodha's calculator source (`brokerage.js`) does exactly this; with it the engine returns the charter's ₹82.72 round trip to the paisa. Charter's ≈ ₹30.25 example predates IPFT — live figure is ₹30.34. |
+| 2026-09-15 | Charter §4.3 rule 5 | Break-even is a **price** covering entry + exit charges (DP included), rounded to the tick in the safe direction | Zerodha's "breakeven" is charges ÷ qty, a per-share cost; the §13 mockup's ₹1,258.86 covered entry only. The engine's number is the one that answers "what exit price loses me nothing". |
+| 2026-09-15 | Charter §7 | `lib/market/holidays-2026.ts` is the source of truth for `market_holidays`; `syncHolidays()` replaces the year on every seed and weekly housekeeping run | The hand-typed list had 4 wrong dates, 2 missing, 3 weekend entries. `onConflictDoNothing` would have kept the wrong rows forever. |
+| 2026-09-15 | — | ESLint bans raw arithmetic on `*Paise` identifiers and the `as Paise` cast outside `lib/money.ts` | Sprint Week 1 Tuesday item. The type brand stops assignment, not computation. |

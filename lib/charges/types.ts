@@ -25,6 +25,12 @@ export interface ChargeRates {
   sttIntradaySellBps: number;
   exchTxnNseBps: number;
   exchTxnBseBps: number;
+  /**
+   * NSE's Investor Protection Fund Trust levy, ₹10 per crore. Charged with
+   * the exchange transaction charge on NSE only; BSE has none. Zerodha rounds
+   * it separately and shows the sum as one "Exchange txn charge" line.
+   */
+  ipftNseBps: number;
   sebiFeeBps: number;
   stampDelBuyBps: number;
   stampIntraBuyBps: number;
@@ -52,11 +58,15 @@ export interface TradeLeg {
   dpAlreadyChargedToday?: boolean;
 }
 
-/** One trade's charges, every line rounded to the paisa. */
+/**
+ * One trade's charges. Each line is rounded once; STT and stamp duty to the
+ * rupee (as the contract note does), everything else to the paisa.
+ */
 export interface ChargeBreakdown {
   turnoverPaise: Paise;
   brokeragePaise: Paise;
   sttPaise: Paise;
+  /** Exchange transaction charge plus, on NSE, the IPFT levy. */
   exchangeTxnPaise: Paise;
   sebiFeePaise: Paise;
   stampDutyPaise: Paise;

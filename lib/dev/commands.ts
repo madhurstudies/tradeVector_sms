@@ -12,7 +12,8 @@ import { seedDatabase, type SeedReport } from '@/lib/db/seed';
 import { isSeedUserEmail } from '@/lib/db/seed-data';
 import { assertDevTools, assertNotProductionDb } from '@/lib/dev/guards';
 import { getDevState, setDevState, clearDevState, type DevState } from '@/lib/dev/state';
-import { paise, rupeesToPaise, type Paise } from '@/lib/money';
+import { TICK_PAISE } from '@/lib/charges/defaults';
+import { add, bpsOf, max, paise, roundToUnit, rupeesToPaise, type Paise } from '@/lib/money';
 import { clock } from '@/lib/time';
 import { istParts, istToUtc } from '@/lib/time/ist';
 import { TIME_PRESETS, type TimePreset } from '@/lib/time/presets';
@@ -85,15 +86,15 @@ export function setPrice(symbol: string, ltpPaise: number): DevState {
   return setDevState({ quotes });
 }
 
-/** Multiply the current price by (1 + bps/10000), rounded to the tick (₹0.05). */
+/** Move the current price by `bps`, rounded to the tick (₹0.05), never below one tick. */
 export function movePrice(symbol: string, bps: number): DevState {
   assertDevTools();
   const key = symbol.toUpperCase();
   const q = getDevState().quotes[key];
   if (!q) throw new Error(`No fixture quote for ${key}`);
-  const raw = Math.round((q.ltpPaise * (10_000 + bps)) / 10_000);
-  const tick = 5;
-  return setPrice(key, Math.max(tick, Math.round(raw / tick) * tick));
+  const ltp = paise(q.ltpPaise);
+  const moved = roundToUnit(add(ltp, bpsOf(ltp, bps)), TICK_PAISE);
+  return setPrice(key, max(TICK_PAISE, moved));
 }
 
 export async function depositFunds(email: string, rupees: number): Promise<Paise> {

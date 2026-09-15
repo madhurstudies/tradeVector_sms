@@ -29,6 +29,7 @@ export function ratesFromProfile(row: ChargeProfile): ChargeRates {
     sttIntradaySellBps: num(row.sttIntradaySellBps, 'stt_intraday_sell_bps'),
     exchTxnNseBps: num(row.exchTxnNseBps, 'exch_txn_nse_bps'),
     exchTxnBseBps: num(row.exchTxnBseBps, 'exch_txn_bse_bps'),
+    ipftNseBps: num(row.ipftNseBps, 'ipft_nse_bps'),
     sebiFeeBps: num(row.sebiFeeBps, 'sebi_fee_bps'),
     stampDelBuyBps: num(row.stampDelBuyBps, 'stamp_del_buy_bps'),
     stampIntraBuyBps: num(row.stampIntraBuyBps, 'stamp_intra_buy_bps'),

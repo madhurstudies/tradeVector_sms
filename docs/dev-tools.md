@@ -255,7 +255,7 @@ Open `lib/dev/scenarios.ts` and add an entry:
     seed: async ({ userId, db }) => { /* ... */ },
   },
   expect: [
-    'Charge preview: STT ₹62.88, exch ₹1.87, SEBI ₹0.06, stamp ₹9.43, GST ₹0.35',
+    'Charge preview: STT ₹63, exch ₹1.93, SEBI ₹0.06, stamp ₹9, GST ₹0.36 — total ₹74.35',
     'Thesis is required — submit is blocked without it',
   ],
 }

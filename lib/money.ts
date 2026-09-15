@@ -126,6 +126,56 @@ export function cappedBpsOf(amount: Paise, rate: Bps | number, cap: Paise): Pais
   return min(bpsOf(amount, rate), cap);
 }
 
+/** One rupee. The unit STT and stamp duty are rounded to. */
+export const RUPEE = 100 as Paise;
+
+/**
+ * Round to a multiple of `unit` — ₹1 for the statutory levies, the ₹0.05
+ * tick for prices. `nearest` is half away from zero like everything else
+ * here; `up` and `down` are toward +∞ and −∞ (ceil / floor). Integer
+ * arithmetic throughout, so a tie is a tie and not a float artefact.
+ */
+export function roundToUnit(amount: Paise, unit: Paise, mode: 'nearest' | 'up' | 'down' = 'nearest'): Paise {
+  if (!Number.isInteger(unit) || unit <= 0) {
+    throw new RangeError(`Rounding unit must be a positive integer, received ${unit}`);
+  }
+  const rem = amount % unit; // carries the sign of `amount`
+  const base = amount - rem; // the multiple of `unit` toward zero
+  if (rem === 0) return paise(base);
+  switch (mode) {
+    case 'nearest':
+      return paise(Math.abs(rem) * 2 >= unit ? base + Math.sign(rem) * unit : base);
+    case 'up':
+      return paise(rem > 0 ? base + unit : base);
+    case 'down':
+      return paise(rem < 0 ? base - unit : base);
+  }
+}
+
+/**
+ * STT and stamp duty are rounded to the nearest rupee on the contract note
+ * (Zerodha's calculator does the same: `Math.round` after the paisa step).
+ */
+export function roundToRupee(amount: Paise): Paise {
+  return roundToUnit(amount, RUPEE);
+}
+
+/** ⌈amount ÷ divisor⌉ — a lump sum spread per share, never under-allocated. */
+export function divCeil(amount: Paise, divisor: number): Paise {
+  if (!Number.isInteger(divisor) || divisor <= 0) {
+    throw new RangeError(`Divisor must be a positive integer, received ${divisor}`);
+  }
+  const rem = amount % divisor;
+  const quotient = (amount - rem) / divisor; // exact: a multiple over its divisor
+  return paise(rem > 0 ? quotient + 1 : quotient);
+}
+
+/** `part` as basis points of `whole`, as a plain number. Display only — this is a ratio, not money. */
+export function ratioBps(part: Paise, whole: Paise): number {
+  if (whole === 0) throw new RangeError('Cannot express a ratio of zero turnover');
+  return (part / whole) * 10_000;
+}
+
 // ── Storage boundary ──────────────────────────────────────────────────────
 // Postgres BIGINT arrives from the driver as a string (values can exceed
 // Number.MAX_SAFE_INTEGER). These are the only two functions that should

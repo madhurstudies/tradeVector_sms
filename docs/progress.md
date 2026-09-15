@@ -6,7 +6,7 @@ same commit as the work; a row that is not here did not happen.
 
 Legend: ✅ built and verified · 🔶 partial · ⬜ not started · ⏭ deferred (month 2+)
 
-Last updated: **15 Sep 2026** (sprint day 2 of 30)
+Last updated: **15 Sep 2026, evening** (sprint day 2 of 30) — Week 1 complete
 
 ---
 
@@ -14,7 +14,7 @@ Last updated: **15 Sep 2026** (sprint day 2 of 30)
 
 | # | Feature | Status | Where | Verified by |
 |---|---|---|---|---|
-| 1 | **Charge engine, fully correct** | ✅ | `lib/charges/` | 44 unit tests incl. all 12 Appendix A cases; 9 integration tests (profile, DP per scrip per day); every case re-checked through the `/dev` calculator |
+| 1 | **Charge engine, fully correct** | ✅ | `lib/charges/` | 48 unit tests incl. all 12 Appendix A cases, each equal to Zerodha's calculator **to the paisa** (verified against its source, `brokerage.js`); 9 integration tests (profile, DP per scrip per day); every preset re-rendered through `/dev` |
 | 2 | Auth (email + password) | ✅ | `lib/auth/`, `app/(auth)/` | Register/login/logout; argon2id; JWT sessions; verified on production |
 | 3 | Instrument search (NSE + BSE) | ⬜ | — | Week 2 Wed |
 | 4 | LTP fetch + cache, delayed badge | 🔶 | `lib/market/provider.ts`, `lib/dev/quote-provider.ts` | Interface + fixture provider done; `YahooProvider` + `price_cache` are Week 2 Thu |
@@ -37,8 +37,8 @@ Last updated: **15 Sep 2026** (sprint day 2 of 30)
 | Feature | Status | Where |
 |---|---|---|
 | Full Charter §9 schema (19 tables, deferred columns included) | ✅ | `lib/db/schema.ts` |
-| `Paise` money type + helpers, lint ban on raw `new Date()` | ✅ | `lib/money.ts`, `eslint.config.mjs` |
-| `Clock` / `FixedClock` / `ScaledClock`, IST calendar, `MarketClock` + holiday seed | ✅ | `lib/time/`, `lib/market/market-clock.ts` |
+| `Paise` money type + helpers, lint bans on raw `new Date()` **and raw money arithmetic** | ✅ | `lib/money.ts`, `eslint.config.mjs`, `tests/unit/lint-money.test.ts` |
+| `Clock` / `FixedClock` / `ScaledClock`, IST calendar, `MarketClock` + holiday list verified against the exchange calendar, synced by seed + housekeeping | ✅ | `lib/time/`, `lib/market/market-clock.ts`, `lib/market/holidays.ts` |
 | Dev seams: `TV_DEV_USER`, `TV_FIXED_TIME`, `TV_PROVIDER`; production guards | ✅ | `lib/env.ts` |
 | Seed catalogue (4 users, 8 instruments, 2026 holidays) | ✅ | `lib/db/seed.ts` |
 | Dev tools: `/dev` scenario runner, price simulator, inspect panel, charge calculator, JSON API | ✅ | `app/dev/`, `lib/dev/` |
@@ -54,13 +54,13 @@ Last updated: **15 Sep 2026** (sprint day 2 of 30)
 | Day | Task | Status | Notes |
 |---|---|---|---|
 | Mon 14 | Repo, Next + TS + Tailwind + Drizzle, push, deploy an empty page | ✅ | Deployed a full app, not an empty page |
-| Tue 15 | `lib/money.ts`, tests, lint rule | ✅ | Done Mon as part of step zero |
-| Wed 16 | **Write the 12 charge reference cases by hand, verify against Zerodha's calculator** | 🔶 | Cases are transcribed and computed in `lib/charges/__tests__/reference-cases.ts`. **The hand verification against zerodha.com/brokerage-calculator is still yours** — see §4 below for the two paisa-level questions to settle |
+| Tue 15 | `lib/money.ts`, tests, **ESLint rule banning raw money arithmetic** | ✅ | `money.ts` Mon; the lint rule Tue — `*`, `/`, `%`, `Math.round`, `parseFloat`, `toFixed` on a `*Paise` name and `as Paise` are errors outside `lib/money.ts`. Found and fixed 7 sites. `tests/unit/lint-money.test.ts` runs the real config against snippets |
+| Wed 16 | **Write the 12 charge reference cases by hand, verify against Zerodha's calculator** | ✅ | Done Tue. Verified against the calculator's **source** (`zerodha.com/static/js/brokerage.js`) rather than its UI: three rules differed from the charter's prose — STT and stamp duty round to the rupee, NSE adds IPFT. Engine changed; every case now matches to the paisa; `reference-cases.ts` header has the transcription |
 | Thu 17 | Charge engine implementation | ✅ | Done Tue, ahead of schedule |
-| Sat 19 | Full schema in Drizzle, Neon project + `dev` branch, migrations | ✅ | Done Mon–Tue; `test` branch and `production` migrated too |
-| Sun 20 | `Clock`, `MarketClock`, holiday seed, `QuoteProvider`, `FixtureProvider`, `npm run verify` | ✅ | Done Mon |
+| Sat 19 | Full schema in Drizzle, Neon project + `dev` branch, migrations | ✅ | Done Mon–Tue; `test` branch and `production` migrated too. Migration `0001` (`ipft_nse_bps`) applied to all three on Tue |
+| Sun 20 | `Clock`, `MarketClock`, holiday seed, `QuoteProvider`, `FixtureProvider`, `npm run verify` | ✅ | Done Mon. Tue: holiday list checked against the exchange calendar — **6 of 17 dates were wrong or missing**; fixed, `syncHolidays()` now replaces the year on seed and housekeeping, unit test refuses weekend dates |
 
-**Week 1 gate — `npm run verify` passes; engine returns ₹82.72 for the reference round trip:** verify passes. The engine returns **₹82.73** — one paisa from the charter's figure, for a documented reason (§4). The gate is met to within rounding; the paisa is Wednesday's job.
+**Week 1 gate — `npm run verify` passes; engine returns ₹82.72 for the reference round trip:** ✅ **met exactly.** `verify:full` passes; `roundTrip()` returns ₹82.72 and net ₹917.28, line for line what Zerodha's calculator computes. **Week 1 is complete** (Tue 15, five days early).
 
 ### Week 2 · Data & identity — milestone: log in, search RELIANCE, see its price, add to watchlist
 
@@ -125,22 +125,24 @@ Last updated: **15 Sep 2026** (sprint day 2 of 30)
 
 ## 4. Open questions only you can close
 
-1. **Two paisa-level rounding questions in the charge engine.** The charter's
-   ≈ ₹30.25 and ≈ ₹82.72 are not reproducible under one rounding rule; the
-   engine gives ₹30.22 and ₹82.73 with each line rounded half-up and GST on
-   the rounded base. Open `/dev`, click **Test now** on "Charge engine vs
-   Zerodha calculator", and compare each preset with zerodha.com's calculator.
-   If Zerodha floors GST, change `gstOn()` in `lib/charges/engine.ts` and the
-   expectations in `reference-cases.ts` together. Full notes in that file's
-   header. **This is Wednesday's sprint task and it is still yours.**
-2. **Break-even definition.** Charter §13's trade-window mockup shows
-   break-even ₹1,258.86 for 50 × ₹1,257.50 — that covers only the entry
-   charges. The engine gives ₹1,260.65, covering entry + exit + DP, which is
-   what §4.3 rule 5 and the `indian-charges` skill define. The engine is
-   right; the mockup number was illustrative. Confirm you agree.
-3. **`lib/market/holidays-2026.ts`** was entered by hand. Check against
-   nseindia.com before the first live trading day.
-4. **Neon restore window** (`docs/deployment.md` §1.6) — a console setting.
+1. **Neon restore window** (`docs/deployment.md` §1.6) — a console setting.
+2. **Production holiday table.** `market_holidays` on the `production` branch
+   is empty until the weekly housekeeping job runs (Sunday 08:00 IST) or you
+   trigger it: `gh workflow run housekeeping.yml`. Until then `MarketClock`
+   in production treats every weekday as a trading day. Harmless today (no
+   orders yet); must be done before Week 3.
+
+Resolved on 15 Sep (moved to `docs/DECISIONS.md` change log): the two
+rounding questions — settled by Zerodha's calculator source, not by rounding
+policy: STT and stamp duty go to the rupee and NSE adds IPFT; the break-even
+definition — a price covering both legs, as §4.3 rule 5 says (Zerodha's
+"breakeven" is a per-share cost, not a price); the holiday list — 6 of 17
+entries were wrong, now verified and self-correcting.
+
+If you still want to see it with your own eyes: open `/dev` → **Test now** on
+"Charge engine vs Zerodha calculator" and type any preset into
+zerodha.com/brokerage-calculator. Every total will match (add ₹15.34 on a
+delivery sell — their page omits DP).
 
 ---
 
@@ -148,20 +150,21 @@ Last updated: **15 Sep 2026** (sprint day 2 of 30)
 
 | Suite | Count | Runs | Time |
 |---|---|---|---|
-| Unit (`npm run test:unit`) | 153 | offline, every `verify`, CI | ~3 s |
-| Integration (`npm run test:integration`) | 21 | against the Neon `test` branch, `verify:full` | ~40 s (network) |
-| **Total** | **174** | | |
+| Unit (`npm run test:unit`) | 179 | offline, every `verify`, CI | ~4 s |
+| Integration (`npm run test:integration`) | 23 | against the Neon `test` branch, `verify:full` | ~40 s (network) |
+| **Total** | **202** | | |
 
 | Area | Unit | Integration |
 |---|---|---|
-| `lib/money.ts` | 30 | — |
-| `lib/time/`, `lib/market/market-clock.ts` | 27 | — |
-| `lib/charges/` | 44 | 9 |
-| `lib/env.ts` guards | 9 | — |
-| `lib/dev/` (state, guards, scenarios) | 26 | 4 |
-| Auth validation + argon2 | 15 | 3 |
+| `lib/money.ts` | 34 | — |
+| `lib/time/`, `lib/market/market-clock.ts`, holiday list | 29 | 2 (`syncHolidays`) |
+| `lib/charges/` (48 incl. all 12 Appendix A cases, each equal to Zerodha's calculator) | 48 | 9 |
+| ESLint money rule (`lint-money.test.ts`) | 8 | — |
+| `lib/env.ts` guards | 6 | — |
+| `lib/dev/` (state, guards, scenarios) | 28 | 4 |
+| Auth validation + argon2 | 18 | 4 |
 | Funds (`deposit`) | — | 4 |
-| Provider fixture | 4 | — |
+| Provider fixture | 5 | — |
 
 ---
 

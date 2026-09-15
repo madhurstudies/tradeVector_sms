@@ -8,6 +8,13 @@
       "when": 1789444199059,
       "tag": "0000_ancient_hex",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1789468435892,
+      "tag": "0001_charge_profiles_ipft",
+      "breakpoints": true
     }
   ]
 }

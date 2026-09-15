@@ -1,11 +1,12 @@
 /**
- * Zerodha's published equity structure as of 2026 (Charter §4.1, skill
+ * Zerodha's equity structure as implemented by its own brokerage calculator
+ * (zerodha.com/static/js/brokerage.js, read 15 Sep 2026; skill
  * `indian-charges`). These are the DEFAULTS — the same numbers the
  * `charge_profiles` columns default to — and every one is user-overridable.
  * Never hardcode a rate anywhere else.
  */
 
-import { paise } from '@/lib/money';
+import { paise, type Paise } from '@/lib/money';
 import type { ChargeRates } from './types';
 
 export const ZERODHA_DEFAULTS: ChargeRates = {
@@ -16,6 +17,7 @@ export const ZERODHA_DEFAULTS: ChargeRates = {
   sttIntradaySellBps: 2.5, // 0.025 %, sell only
   exchTxnNseBps: 0.297, // 0.00297 %
   exchTxnBseBps: 0.375, // 0.00375 %
+  ipftNseBps: 0.01, // ₹10 per crore, NSE only — shown inside the exchange line
   sebiFeeBps: 0.01, // ₹10 per crore
   stampDelBuyBps: 1.5, // 0.015 %, buy only
   stampIntraBuyBps: 0.3, // 0.003 %, buy only
@@ -28,4 +30,4 @@ export const ZERODHA_DEFAULTS: ChargeRates = {
 };
 
 /** Tick size for NSE/BSE equity: ₹0.05. */
-export const TICK_PAISE = 5;
+export const TICK_PAISE: Paise = paise(5);

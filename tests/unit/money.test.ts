@@ -5,12 +5,16 @@ import {
   add,
   bpsOf,
   cappedBpsOf,
+  divCeil,
   formatPaise,
   formatSignedPaise,
   fromDb,
   paise,
   parseRupees,
   pctOf,
+  ratioBps,
+  roundToRupee,
+  roundToUnit,
   rupeesToPaise,
   sub,
   times,
@@ -134,6 +138,63 @@ describe('cappedBpsOf', () => {
 
   it('charges exactly the cap at the crossover', () => {
     expect(cappedBpsOf(paise(6_666_667), 3, cap)).toBe(2000);
+  });
+});
+
+describe('roundToUnit', () => {
+  it('rounds to the nearest rupee, half away from zero', () => {
+    expect(roundToRupee(paise(2525))).toBe(2500); // ₹25.25 → ₹25 (STT on the reference round trip)
+    expect(roundToRupee(paise(2550))).toBe(2600); // a tie goes up
+    expect(roundToRupee(paise(15))).toBe(0); // ₹0.15 stamp duty on a ₹5,000 intraday buy → ₹0
+    expect(roundToRupee(paise(50))).toBe(100);
+    expect(roundToRupee(paise(49))).toBe(0);
+    expect(roundToRupee(paise(10_000))).toBe(10_000); // already a rupee
+    expect(roundToRupee(paise(-2550))).toBe(-2600); // symmetric for credits
+    expect(roundToRupee(paise(-2549))).toBe(-2500);
+  });
+
+  it('rounds up or down to the price tick', () => {
+    expect(roundToUnit(paise(125_751), paise(5), 'up')).toBe(125_755);
+    expect(roundToUnit(paise(125_751), paise(5), 'down')).toBe(125_750);
+    expect(roundToUnit(paise(125_750), paise(5), 'up')).toBe(125_750); // on the tick: untouched
+    expect(roundToUnit(paise(125_754), paise(5), 'nearest')).toBe(125_755);
+    expect(roundToUnit(paise(125_752), paise(5), 'nearest')).toBe(125_750);
+  });
+
+  it('up is toward +∞ and down toward −∞ for negatives', () => {
+    expect(roundToUnit(paise(-3), paise(5), 'up')).toBe(0);
+    expect(roundToUnit(paise(-3), paise(5), 'down')).toBe(-5);
+  });
+
+  it('rejects a non-positive or fractional unit', () => {
+    expect(() => roundToUnit(paise(100), 0 as never)).toThrow(RangeError);
+    expect(() => roundToUnit(paise(100), -5 as never)).toThrow(RangeError);
+  });
+});
+
+describe('divCeil', () => {
+  it('never under-allocates a lump sum per share', () => {
+    expect(divCeil(paise(8272), 100)).toBe(83); // ₹82.72 over 100 shares → 83 paise each
+    expect(divCeil(paise(8300), 100)).toBe(83); // exact: no bump
+    expect(divCeil(paise(1), 3)).toBe(1);
+    expect(divCeil(paise(0), 7)).toBe(0);
+  });
+  it('is exact where a float quotient would not be', () => {
+    expect(divCeil(paise(3), 3)).toBe(1);
+    expect(divCeil(paise(30_000_000_000_001), 7)).toBe(4_285_714_285_715);
+  });
+  it('rejects a non-positive divisor', () => {
+    expect(() => divCeil(paise(100), 0)).toThrow(RangeError);
+    expect(() => divCeil(paise(100), 2.5)).toThrow(RangeError);
+  });
+});
+
+describe('ratioBps', () => {
+  it('expresses charges as basis points of turnover', () => {
+    expect(ratioBps(paise(11_874), paise(10_000_000))).toBeCloseTo(11.874, 6);
+  });
+  it('refuses a zero denominator', () => {
+    expect(() => ratioBps(paise(1), ZERO)).toThrow(RangeError);
   });
 });
 

@@ -48,7 +48,9 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
 ## Non-negotiable rules
 
 - IMPORTANT: All money is `BIGINT` paise. Never float, never `Number` for money.
-  Use the `Paise` branded type and helpers in `lib/money.ts`.
+  Use the `Paise` branded type and helpers in `lib/money.ts`. The linter
+  rejects `*`, `/`, `%`, `Math.round` and `as Paise` on anything named `*Paise`
+  outside that file (`tests/unit/lint-money.test.ts` proves it fires).
 - IMPORTANT: `new Date()` and `Date.now()` are banned outside `lib/time/clock.ts`.
   All time comes from the injected `Clock`. Market-hours logic uses `MarketClock`.
 - IMPORTANT: `orders`, `trades`, and `ledger_entries` are APPEND ONLY.
@@ -84,6 +86,12 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
 - Intraday brokerage is `min(0.03% of turnover, ₹20)` — the cap, not a flat fee.
 - STT: delivery 0.1% both sides; intraday 0.025% sell side only.
 - Stamp duty is buy side only.
+- STT and stamp duty are rounded to the nearest RUPEE (contract-note rule;
+  Zerodha's calculator does the same). Everything else to the paisa.
+- NSE charges IPFT (₹10/crore) on top of its transaction charge; BSE does not.
+  It is its own profile rate and its own rounding, shown inside the exchange line.
+- The charge authority is Zerodha's calculator source, not the charter's
+  prose: `lib/charges/__tests__/reference-cases.ts` header explains.
 
 ## Style
 

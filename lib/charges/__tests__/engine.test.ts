@@ -57,17 +57,31 @@ describe('STT', () => {
     expect(calculateCharges(leg({ product: 'MIS', side: 'BUY' }), R).sttPaise).toBe(0);
     expect(calculateCharges(leg({ product: 'MIS', side: 'SELL' }), R).sttPaise).toBe(2500);
   });
+  it('is rounded to the nearest rupee, as on the contract note', () => {
+    // ₹1,01,000 × 0.025 % = ₹25.25 → ₹25
+    expect(calculateCharges(leg({ product: 'MIS', side: 'SELL', pricePaise: paise(101_000) }), R).sttPaise).toBe(2500);
+    // ₹1,01,500 × 0.1 % = ₹101.50 → ₹102 (tie goes up)
+    expect(calculateCharges(leg({ pricePaise: paise(101_500) }), R).sttPaise).toBe(10_200);
+    // ₹450 × 0.1 % = ₹0.45 → ₹0: a tiny delivery trade pays no STT at all
+    expect(calculateCharges(leg({ quantity: 1, pricePaise: paise(45_000) }), R).sttPaise).toBe(0);
+  });
 });
 
 describe('exchange transaction charge', () => {
   it('uses the NSE or BSE rate by exchange, both sides', () => {
-    expect(calculateCharges(leg({ exchange: 'NSE' }), R).exchangeTxnPaise).toBe(297);
-    expect(calculateCharges(leg({ exchange: 'BSE' }), R).exchangeTxnPaise).toBe(375);
-    expect(calculateCharges(leg({ exchange: 'NSE', side: 'SELL' }), R).exchangeTxnPaise).toBe(297);
+    expect(calculateCharges(leg({ exchange: 'NSE' }), R).exchangeTxnPaise).toBe(307); // 2.97 + IPFT 0.10
+    expect(calculateCharges(leg({ exchange: 'BSE' }), R).exchangeTxnPaise).toBe(375); // no IPFT
+    expect(calculateCharges(leg({ exchange: 'NSE', side: 'SELL' }), R).exchangeTxnPaise).toBe(307);
   });
-  it('rounds to the nearest paisa', () => {
-    // ₹1,01,000 × 0.00297 % = 2.9997 → ₹3.00
-    expect(calculateCharges(leg({ pricePaise: paise(101_000) }), R).exchangeTxnPaise).toBe(300);
+  it('rounds each component to the nearest paisa, then sums', () => {
+    // ₹1,01,000: 0.00297 % = 2.9997 → ₹3.00; IPFT 0.101 → ₹0.10; line ₹3.10
+    expect(calculateCharges(leg({ pricePaise: paise(101_000) }), R).exchangeTxnPaise).toBe(310);
+    // ₹5,000: 0.1485 → ₹0.15; IPFT 0.005 → ₹0.01 (a single 0.307 bps line would give ₹0.15)
+    expect(calculateCharges(leg({ quantity: 5, pricePaise: paise(100_000) }), R).exchangeTxnPaise).toBe(16);
+  });
+  it('IPFT is a profile rate: zero it and the NSE line drops to the bare charge', () => {
+    expect(calculateCharges(leg({ exchange: 'NSE' }), { ...R, ipftNseBps: 0 }).exchangeTxnPaise).toBe(297);
+    expect(calculateCharges(leg({ exchange: 'BSE' }), { ...R, ipftNseBps: 0 }).exchangeTxnPaise).toBe(375);
   });
 });
 
@@ -87,13 +101,21 @@ describe('stamp duty', () => {
     expect(calculateCharges(leg({ product: 'CNC' }), R).stampDutyPaise).toBe(1500);
     expect(calculateCharges(leg({ product: 'MIS' }), R).stampDutyPaise).toBe(300);
   });
+  it('is rounded to the nearest rupee', () => {
+    // ₹5,000 intraday: 0.003 % = ₹0.15 → ₹0
+    expect(calculateCharges(leg({ product: 'MIS', quantity: 5, pricePaise: paise(100_000) }), R).stampDutyPaise).toBe(0);
+    // ₹62,875 delivery (50 × ₹1,257.50): 0.015 % = ₹9.43 → ₹9
+    expect(calculateCharges(leg({ product: 'CNC', quantity: 50, pricePaise: paise(125_750) }), R).stampDutyPaise).toBe(900);
+    // ₹1,03,400 delivery: ₹15.51 → ₹16
+    expect(calculateCharges(leg({ product: 'CNC', pricePaise: paise(103_400) }), R).stampDutyPaise).toBe(1600);
+  });
 });
 
 describe('GST', () => {
   it('is 18 % of brokerage + exchange + SEBI — not STT, not stamp duty', () => {
-    // Delivery buy: brokerage 0, exchange 2.97, SEBI 0.10 → base ₹3.07 → ₹0.55
+    // Delivery buy: brokerage 0, exchange 3.07, SEBI 0.10 → base ₹3.17 → ₹0.57
     // STT (₹100) and stamp (₹15) are NOT in the base; if they were, GST would be ~₹21.
-    expect(calculateCharges(leg(), R).gstPaise).toBe(55);
+    expect(calculateCharges(leg(), R).gstPaise).toBe(57);
   });
   it('is computed on the rounded lines, so the displayed breakdown adds up', () => {
     const b = calculateCharges(leg({ product: 'MIS', side: 'SELL', pricePaise: paise(101_000) }), R);
@@ -127,6 +149,20 @@ describe('DP charge', () => {
   });
 });
 
+describe('the trade-window mockup (Charter §13): 50 × ₹1,257.50 CNC buy', () => {
+  it('matches Zerodha line by line', () => {
+    const b = calculateCharges(leg({ product: 'CNC', quantity: 50, pricePaise: paise(125_750) }), R);
+    expect(b.turnoverPaise).toBe(6_287_500);
+    expect(b.brokeragePaise).toBe(0);
+    expect(b.sttPaise).toBe(6300); // 62.875 → 62.88 → ₹63
+    expect(b.exchangeTxnPaise).toBe(193); // 1.8674 → 1.87 + IPFT 0.0629 → 0.06
+    expect(b.sebiFeePaise).toBe(6); // 0.0629 → 0.06
+    expect(b.stampDutyPaise).toBe(900); // 9.43 → ₹9
+    expect(b.gstPaise).toBe(36); // 18 % × (1.93 + 0.06) = 0.3582 → 0.36
+    expect(b.totalPaise).toBe(7435); // ₹74.35 — the calculator's figure
+  });
+});
+
 describe('profile version', () => {
   it('is stamped on every breakdown so a trade records which rates it used', () => {
     expect(calculateCharges(leg(), { ...R, profileVersion: 7 }).profileVersion).toBe(7);
@@ -145,18 +181,18 @@ describe('validation', () => {
 
 describe('affordability (Appendix A #12)', () => {
   it('a buy needs turnover plus charges, not just turnover', () => {
-    const b = calculateCharges(leg({ product: 'CNC' }), R); // ₹1,00,000 + ₹118.62
-    expect(b.totalPaise).toBe(11_862);
+    const b = calculateCharges(leg({ product: 'CNC' }), R); // ₹1,00,000 + ₹118.74
+    expect(b.totalPaise).toBe(11_874);
 
     // Exactly enough for the shares but not the charges — §D.9's "easy bug".
     const exact = affordability(paise(10_000_000), b, 'BUY');
     expect(exact.ok).toBe(false);
-    expect(exact.shortfallPaise).toBe(11_862);
-    expect(exact.requiredPaise).toBe(10_011_862);
+    expect(exact.shortfallPaise).toBe(11_874);
+    expect(exact.requiredPaise).toBe(10_011_874);
 
     const broke = affordability(paise(50_000), b, 'BUY'); // ₹500
     expect(broke.ok).toBe(false);
-    expect(broke.shortfallPaise).toBe(9_961_862);
+    expect(broke.shortfallPaise).toBe(9_961_874);
 
     const funded = affordability(paise(50_000_000), b, 'BUY'); // ₹5,00,000
     expect(funded.ok).toBe(true);
@@ -242,8 +278,8 @@ describe('helpers', () => {
   });
   it('reports charges as bps of turnover', () => {
     const b = calculateCharges(leg({ product: 'CNC' }), R);
-    // ₹118.62 on ₹1,00,000 = 11.862 bps
-    expect(chargesAsBpsOfTurnover(b)).toBeCloseTo(11.862, 3);
+    // ₹118.74 on ₹1,00,000 = 11.874 bps
+    expect(chargesAsBpsOfTurnover(b)).toBeCloseTo(11.874, 3);
   });
 });
 

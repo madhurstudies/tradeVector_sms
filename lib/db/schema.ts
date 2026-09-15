@@ -188,6 +188,7 @@ export const chargeProfiles = pgTable(
     sttIntradaySellBps: numeric('stt_intraday_sell_bps').notNull().default('2.5'), // 0.025%
     exchTxnNseBps: numeric('exch_txn_nse_bps').notNull().default('0.297'),
     exchTxnBseBps: numeric('exch_txn_bse_bps').notNull().default('0.375'),
+    ipftNseBps: numeric('ipft_nse_bps').notNull().default('0.01'), // NSE IPFT, ₹10/crore; BSE has none
     sebiFeeBps: numeric('sebi_fee_bps').notNull().default('0.01'), // ₹10/crore
     stampDelBuyBps: numeric('stamp_del_buy_bps').notNull().default('1.5'), // 0.015%
     stampIntraBuyBps: numeric('stamp_intra_buy_bps').notNull().default('0.3'), // 0.003%

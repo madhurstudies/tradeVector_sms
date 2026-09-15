@@ -3,21 +3,42 @@
  * database, no network, no clock — so it runs identically in the order-window
  * preview on the client and for the authoritative record on the server.
  *
- * Rounding policy — ONE rule, applied everywhere (Charter §4.3 rule 3):
+ * Rounding policy — what Zerodha's own calculator does, line by line
+ * (zerodha.com/static/js/brokerage.js, verified 15 Sep 2026; see
+ * __tests__/reference-cases.ts for the transcription):
  *
- *   Each charge line is rounded half-up to the paisa from turnover. GST is
- *   18 % of the sum of the ROUNDED brokerage + exchange + SEBI lines, so the
- *   breakdown a user sees adds up with a pocket calculator. The total is the
- *   sum of the lines — never a separately rounded figure.
+ *   · Brokerage, exchange, IPFT, SEBI: rounded half-up to the paisa.
+ *   · STT and stamp duty: to the paisa, then to the nearest RUPEE — the
+ *     statutory levies are rounded to the rupee on the contract note.
+ *   · Exchange txn on NSE is two levies (transaction charge + IPFT), each
+ *     rounded, shown as one line. BSE has no IPFT.
+ *   · GST is 18 % of the sum of the ROUNDED brokerage + exchange + SEBI
+ *     lines, rounded half-up — so the breakdown a user sees adds up with a
+ *     pocket calculator.
+ *   · The total is the sum of the lines — never a separately rounded figure.
  *
- * If Zerodha's calculator turns out to floor GST instead (see
- * __tests__/reference-cases.ts), change `gstOn()` here and the expectations
- * there, together.
+ * One simplification: the contract note rounds STT once per scrip per day
+ * per side; this engine rounds per trade. Two fills of one scrip on one day
+ * can therefore differ from the note by up to ₹0.50. Documented, accepted.
  *
  * Rates come from a ChargeProfile; nothing in this file knows a number.
  */
 
-import { ZERO, add, bpsOf, cappedBpsOf, paise, pctOf, sub, times, type Paise } from '@/lib/money';
+import {
+  ZERO,
+  add,
+  bpsOf,
+  cappedBpsOf,
+  divCeil,
+  max,
+  pctOf,
+  ratioBps,
+  roundToRupee,
+  roundToUnit,
+  sub,
+  times,
+  type Paise,
+} from '@/lib/money';
 import { TICK_PAISE } from './defaults';
 import type { ChargeBreakdown, ChargeRates, RoundTrip, Side, TradeLeg } from './types';
 
@@ -29,24 +50,26 @@ function brokerage(turnover: Paise, leg: TradeLeg, r: ChargeRates): Paise {
     : bpsOf(turnover, r.brokerageDelBps);
 }
 
-/** Delivery: both sides. Intraday: sell side only. */
+/** Delivery: both sides. Intraday: sell side only. Rounded to the rupee. */
 function stt(turnover: Paise, leg: TradeLeg, r: ChargeRates): Paise {
-  if (leg.product === 'CNC') return bpsOf(turnover, r.sttDeliveryBps);
-  return leg.side === 'SELL' ? bpsOf(turnover, r.sttIntradaySellBps) : ZERO;
+  if (leg.product === 'CNC') return roundToRupee(bpsOf(turnover, r.sttDeliveryBps));
+  return leg.side === 'SELL' ? roundToRupee(bpsOf(turnover, r.sttIntradaySellBps)) : ZERO;
 }
 
+/** NSE: transaction charge + IPFT, each rounded, summed. BSE: transaction charge only. */
 function exchangeTxn(turnover: Paise, leg: TradeLeg, r: ChargeRates): Paise {
-  return bpsOf(turnover, leg.exchange === 'BSE' ? r.exchTxnBseBps : r.exchTxnNseBps);
+  if (leg.exchange === 'BSE') return bpsOf(turnover, r.exchTxnBseBps);
+  return add(bpsOf(turnover, r.exchTxnNseBps), bpsOf(turnover, r.ipftNseBps));
 }
 
 function sebiFee(turnover: Paise, r: ChargeRates): Paise {
   return bpsOf(turnover, r.sebiFeeBps);
 }
 
-/** Buy side only. */
+/** Buy side only. Rounded to the rupee — ₹0.15 of duty on a ₹5,000 buy is ₹0. */
 function stampDuty(turnover: Paise, leg: TradeLeg, r: ChargeRates): Paise {
   if (leg.side !== 'BUY') return ZERO;
-  return bpsOf(turnover, leg.product === 'MIS' ? r.stampIntraBuyBps : r.stampDelBuyBps);
+  return roundToRupee(bpsOf(turnover, leg.product === 'MIS' ? r.stampIntraBuyBps : r.stampDelBuyBps));
 }
 
 /** GST applies to brokerage, exchange and SEBI — never to STT or stamp duty. */
@@ -157,22 +180,19 @@ export function breakEvenPrice(entry: TradeLeg, rates: ChargeRates): Paise {
   let price = entry.pricePaise;
   for (let i = 0; i < 8; i++) {
     const exit: TradeLeg = { ...entry, side: exitSide, pricePaise: price, dpAlreadyChargedToday: false };
-    const perShare = (entryCharges + calculateCharges(exit, rates).totalPaise) / entry.quantity;
-    const next = long
-      ? paise(Math.ceil(entry.pricePaise + perShare))
-      : paise(Math.floor(entry.pricePaise - perShare));
+    // Per share, never under-allocated: a long must clear every paisa of charges.
+    const perShare = divCeil(add(entryCharges, calculateCharges(exit, rates).totalPaise), entry.quantity);
+    const next = long ? add(entry.pricePaise, perShare) : sub(entry.pricePaise, perShare);
     if (next === price) break;
     price = next;
   }
 
   // Onto the tick, in the safe direction, and prove it.
-  let tick = long
-    ? paise(Math.ceil(price / TICK_PAISE) * TICK_PAISE)
-    : paise(Math.floor(price / TICK_PAISE) * TICK_PAISE);
+  let tick = roundToUnit(price, TICK_PAISE, long ? 'up' : 'down');
   for (let i = 0; i < 4; i++) {
     const exit: TradeLeg = { ...entry, side: exitSide, pricePaise: tick, dpAlreadyChargedToday: false };
     if (roundTrip(entry, exit, rates).netPnlPaise >= 0) return tick;
-    tick = paise(long ? tick + TICK_PAISE : tick - TICK_PAISE);
+    tick = long ? add(tick, TICK_PAISE) : sub(tick, TICK_PAISE);
   }
   return tick;
 }
@@ -191,11 +211,11 @@ export interface Affordability {
  */
 export function affordability(cashPaise: Paise, breakdown: ChargeBreakdown, side: Side): Affordability {
   const requiredPaise = side === 'BUY' ? add(breakdown.turnoverPaise, breakdown.totalPaise) : ZERO;
-  const shortfall = requiredPaise - cashPaise;
+  const shortfall = sub(requiredPaise, cashPaise);
   return {
     ok: shortfall <= 0,
     requiredPaise,
-    shortfallPaise: paise(Math.max(0, shortfall)),
+    shortfallPaise: max(ZERO, shortfall),
   };
 }
 
@@ -206,5 +226,5 @@ export function estimateSlippage(turnoverPaise: Paise, rates: ChargeRates): Pais
 
 /** Charges as basis points of turnover — the true cost of doing business. Display only. */
 export function chargesAsBpsOfTurnover(b: ChargeBreakdown): number {
-  return (b.totalPaise / b.turnoverPaise) * 10_000;
+  return ratioBps(b.totalPaise, b.turnoverPaise);
 }

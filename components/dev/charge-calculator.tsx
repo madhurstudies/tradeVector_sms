@@ -22,7 +22,7 @@ import {
   type Side,
   type TradeLeg,
 } from '@/lib/charges';
-import { formatPaise, formatPaiseBare, formatSignedPaise, paise, parseRupees, type Paise } from '@/lib/money';
+import { formatPaise, formatPaiseBare, formatSignedPaise, parseRupees, ratioBps, sub, toRupeeNumber, type Paise } from '@/lib/money';
 
 export interface CalcInput {
   side: Side;
@@ -72,9 +72,9 @@ function presetHref(leg: TradeLeg, exit?: TradeLeg): string {
     product: leg.product,
     exchange: leg.exchange,
     qty: String(leg.quantity),
-    price: (leg.pricePaise / 100).toString(),
+    price: toRupeeNumber(leg.pricePaise).toString(),
     dp: leg.dpAlreadyChargedToday ? '1' : '0',
-    exit: exit ? (exit.pricePaise / 100).toString() : '',
+    exit: exit ? toRupeeNumber(exit.pricePaise).toString() : '',
   });
   return `/dev?${q}#charges`;
 }
@@ -158,20 +158,21 @@ function Result({ input, rates, cashPaise }: { input: CalcInput; rates: ChargeRa
   }
 
   const exitPrice = input.exitRupees ? parseRupees(input.exitRupees) : null;
-  const rt =
+  const exitLeg: TradeLeg | null =
     exitPrice && exitPrice > 0
-      ? roundTrip(leg, { ...leg, side: leg.side === 'BUY' ? 'SELL' : 'BUY', pricePaise: exitPrice, dpAlreadyChargedToday: false }, rates)
+      ? { ...leg, side: leg.side === 'BUY' ? 'SELL' : 'BUY', pricePaise: exitPrice, dpAlreadyChargedToday: false }
       : null;
+  const rt = exitLeg ? roundTrip(leg, exitLeg, rates) : null;
   const be = breakEvenPrice(leg, rates);
   const slippage = estimateSlippage(b.turnoverPaise, rates);
   const afford = cashPaise === null ? null : affordability(cashPaise, b, leg.side);
 
   const lines: Array<[string, Paise, string?]> = [
     ['Brokerage', b.brokeragePaise, leg.product === 'MIS' ? `min(${rates.brokerageIntraBps} bps, ${formatPaise(rates.brokerageIntraCapPaise)})` : `${rates.brokerageDelBps} bps`],
-    ['STT', b.sttPaise, leg.product === 'CNC' ? `${rates.sttDeliveryBps} bps both sides` : leg.side === 'SELL' ? `${rates.sttIntradaySellBps} bps sell only` : 'buy side: none'],
-    [`Exchange txn (${leg.exchange})`, b.exchangeTxnPaise, `${leg.exchange === 'BSE' ? rates.exchTxnBseBps : rates.exchTxnNseBps} bps`],
+    ['STT', b.sttPaise, leg.product === 'CNC' ? `${rates.sttDeliveryBps} bps both sides → nearest ₹` : leg.side === 'SELL' ? `${rates.sttIntradaySellBps} bps sell only → nearest ₹` : 'buy side: none'],
+    [`Exchange txn (${leg.exchange})`, b.exchangeTxnPaise, leg.exchange === 'BSE' ? `${rates.exchTxnBseBps} bps` : `${rates.exchTxnNseBps} bps + IPFT ${rates.ipftNseBps} bps`],
     ['SEBI fee', b.sebiFeePaise, `${rates.sebiFeeBps} bps`],
-    ['Stamp duty', b.stampDutyPaise, leg.side === 'BUY' ? `${leg.product === 'CNC' ? rates.stampDelBuyBps : rates.stampIntraBuyBps} bps buy only` : 'sell side: none'],
+    ['Stamp duty', b.stampDutyPaise, leg.side === 'BUY' ? `${leg.product === 'CNC' ? rates.stampDelBuyBps : rates.stampIntraBuyBps} bps buy only → nearest ₹` : 'sell side: none'],
     [`GST (${rates.gstPct}%)`, b.gstPaise, 'on brokerage + exchange + SEBI'],
     ['DP charge', b.dpChargePaise, !rates.dpEnabled ? 'disabled in profile' : leg.side !== 'SELL' || leg.product !== 'CNC' ? 'delivery sells only' : input.dpToday ? 'already charged today' : `${formatPaise(rates.dpChargePaise)}${rates.dpGstApplies ? ' + GST' : ''}`],
   ];
@@ -210,7 +211,7 @@ function Result({ input, rates, cashPaise }: { input: CalcInput; rates: ChargeRa
             <span className="tnum text-sm font-medium">{formatPaise(be)}</span>
           </div>
           <p className="text-[11px] text-muted">
-            {formatSignedPaise(paise(be - leg.pricePaise))} per share ({(((be - leg.pricePaise) / leg.pricePaise) * 100).toFixed(3)}%) — covers this leg and the exit leg, DP included.
+            {formatSignedPaise(sub(be, leg.pricePaise))} per share ({(ratioBps(sub(be, leg.pricePaise), leg.pricePaise) / 100).toFixed(3)}%) — covers this leg and the exit leg, DP included.
           </p>
         </div>
 
@@ -234,11 +235,11 @@ function Result({ input, rates, cashPaise }: { input: CalcInput; rates: ChargeRa
           </div>
         ) : null}
 
-        {rt ? (
+        {rt && exitLeg ? (
           <div className="rounded-sm border border-line px-3 py-2">
             <div className="mb-1 flex items-center gap-2">
               <span className="text-xs text-muted">Round trip</span>
-              <Badge tone={rt.netPnlPaise >= 0 ? 'open' : 'warn'}>exit {formatPaiseBare(rt.exit.turnoverPaise / leg.quantity as Paise)}</Badge>
+              <Badge tone={rt.netPnlPaise >= 0 ? 'open' : 'warn'}>exit {formatPaiseBare(exitLeg.pricePaise)}</Badge>
             </div>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
               <dt className="text-muted">Gross P&L</dt><dd className="tnum text-right">{formatSignedPaise(rt.grossPnlPaise)}</dd>

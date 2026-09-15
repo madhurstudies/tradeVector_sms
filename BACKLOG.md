@@ -23,9 +23,12 @@ on. Month two exists.
   demat AMC, negative-balance brokerage. `charge_profiles` already has
   `squareoff_penalty_paise`; the engine does not read it yet. Belongs with
   the auto square-off job (month 2).
-- **Zerodha's rounding of GST** may be floor, not half-up (see
-  `reference-cases.ts`). If so, one function changes. Waiting on the manual
-  check against the calculator.
+- **STT rounds per trade here, per contract note in reality.** Two fills of
+  one scrip on one day can differ from the broker's note by ≤ ₹0.50. Fix only
+  if a real note ever disagrees; it means aggregating STT at day level like DP.
+- **Holiday list for 2027** — NSE publishes in December. Add
+  `holidays-2027.ts`, extend `syncHolidays()` to take both years, run
+  housekeeping. The unit test refuses weekend dates and duplicates.
 - **Charge calculator presets import from `lib/charges/__tests__/`.** Fine
   for a dev-only page, but if the reference cases ever grow a vitest import
   the page will break. Keep that file data-only.

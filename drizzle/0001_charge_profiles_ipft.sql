@@ -1,0 +1,1 @@
+ALTER TABLE "charge_profiles" ADD COLUMN "ipft_nse_bps" numeric DEFAULT '0.01' NOT NULL;

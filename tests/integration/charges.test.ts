@@ -43,7 +43,7 @@ describe.skipIf(!HAS_TEST_DB)('charge profile resolution', () => {
     const rates = await getActiveRates(user.id);
     const sell = calculateCharges({ side: 'SELL', product: 'CNC', exchange: 'NSE', quantity: 100, pricePaise: paise(100_000) }, rates);
     expect(sell.dpChargePaise).toBe(0);
-    expect(sell.totalPaise).toBe(10_362); // Appendix A #5
+    expect(sell.totalPaise).toBe(10_374); // Appendix A #5
   });
 });
 
