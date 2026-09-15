@@ -144,6 +144,14 @@ If you still want to see it with your own eyes: open `/dev` → **Test now** on
 zerodha.com/brokerage-calculator. Every total will match (add ₹15.34 on a
 delivery sell — their page omits DP).
 
+Reference materials received and checked (`reference/*.md`): Zerodha's
+charges page — every equity rate matches the defaults; the calculator's
+sample contract note — every line reproduced, ₹1.15 of aggregation-level
+difference on ₹1,134 explained, and its stamp-duty line is the one that is
+wrong (statute rounds to the rupee). Realism decisions 1–4 adopted; see
+`reference/answers.md` and the DECISIONS change log. Still wanted: one real
+contract note with several small trades (`docs/reference-materials.md` §1).
+
 ---
 
 ## 5. Test inventory

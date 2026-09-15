@@ -5,11 +5,10 @@ each item is used for. Everything else the sprint needs is public and I fetch
 it myself (the list at the bottom is so you don't gather it twice).
 
 **Drop files into `reference/` at the repository root** (sibling of `docs/`),
-using the sub-folders below. Nothing in `reference/` is ever committed — it
-holds your financial documents. Before you add anything, make sure
-`.gitignore` contains a `reference/` line (I will add it in my next commit; if
-you get there first, add it yourself and confirm `git status` shows nothing
-under `reference/`).
+using the sub-folders below. `.gitignore` excludes everything under
+`reference/` except `*.md` — your documents stay local; only the notes I
+write about them (`reference/*.md`) are tracked. `git status` will never
+list a PDF, CSV or screenshot from there.
 
 Redact on every document: name, PAN, client ID, address, bank details.
 Keep: dates, symbols, quantities, prices, every charge line, totals.
@@ -69,6 +68,14 @@ states, colours in dark mode).
   is the useful part — e.g. MIS on a trade-for-trade scrip)
 
 PNG or JPG, any names.
+
+## Received so far
+
+| Item | Where | Checked in |
+|---|---|---|
+| Zerodha charges page, Equity tab (PDF, 15 Sep 2026) | `reference/Zerodha brokerage charges….pdf` | `reference/zerodha-charges-page.md` — all rates match |
+| Sample contract note from the calculator (screenshot, 5 trades) | chat | `reference/sample-contract-note.md` — every line explained |
+| Decisions 1–3 | `reference/answers.md` | adopted, plus a 4th on BSE groups |
 
 ## 4. Decisions — answers, not documents
 

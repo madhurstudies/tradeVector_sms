@@ -23,9 +23,18 @@ on. Month two exists.
   demat AMC, negative-balance brokerage. `charge_profiles` already has
   `squareoff_penalty_paise`; the engine does not read it yet. Belongs with
   the auto square-off job (month 2).
-- **STT rounds per trade here, per contract note in reality.** Two fills of
-  one scrip on one day can differ from the broker's note by ≤ ₹0.50. Fix only
-  if a real note ever disagrees; it means aggregating STT at day level like DP.
+- **STT and stamp duty round per leg here; the contract note rounds on an
+  aggregate.** Zerodha's sample note rounds per trade (both legs), a real
+  note shows one figure for the day. Each small trade can differ by ≤ ₹0.50
+  (`reference/sample-contract-note.md` §A has a concrete ₹1 case). Design if
+  it ever matters: like DP, query today's exact statutory base for the user,
+  charge `roundToRupee(prior + this) − roundToRupee(prior)` — day totals
+  come out exactly rupee-rounded with append-only trade rows. Needs a real
+  note with several small trades to know the grouping (per scrip-day or per
+  note) first.
+- **Delivery brokerage minimum ₹0.01 per contract note** (zerodha.com/charges
+  disclaimer). One paisa per day with any delivery trade. Immaterial; noted
+  so nobody "discovers" it later.
 - **Holiday list for 2027** — NSE publishes in December. Add
   `holidays-2027.ts`, extend `syncHolidays()` to take both years, run
   housekeeping. The unit test refuses weekend dates and duplicates.
