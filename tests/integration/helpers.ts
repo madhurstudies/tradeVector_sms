@@ -13,7 +13,11 @@ import { sql } from 'drizzle-orm';
 
 export const HAS_TEST_DB = Boolean(process.env.TEST_DATABASE_URL);
 
-/** Tables wiped between tests, in dependency order (children first). */
+/**
+ * Every table, children first. Reference data (instruments, holidays) goes too:
+ * a test that needs it inserts exactly what it needs, so no test depends on
+ * what an earlier file left behind.
+ */
 const TABLES = [
   'analytics_cache',
   'daily_snapshots',
@@ -29,6 +33,11 @@ const TABLES = [
   'fund_transactions',
   'charge_profiles',
   'users',
+  'price_cache',
+  'corporate_actions',
+  'instruments',
+  'market_holidays',
+  'job_runs',
 ] as const;
 
 export async function resetTestDb(): Promise<void> {

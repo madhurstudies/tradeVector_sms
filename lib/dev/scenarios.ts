@@ -113,7 +113,6 @@ export const SCENARIOS: readonly Scenario[] = [
     title: 'Empty account',
     feature: 'account',
     week: 1,
-    focus: true,
     status: 'ready',
     description: 'empty@local · ₹0 · no ledger · mid-session',
     route: '/dashboard',
@@ -200,6 +199,27 @@ export const SCENARIOS: readonly Scenario[] = [
       'Wrong password → "Incorrect email or password." with no hint which was wrong',
       'FUNDED@LOCAL with the right password signs in — email is case-insensitive',
       'Lands on /dashboard as Funded Account; Sign out returns to /login',
+    ],
+  },
+
+  // ── Charges (week 1) ────────────────────────────────────────────────────
+  {
+    id: 'charges-reference-cases',
+    title: 'Charge engine vs Zerodha calculator',
+    feature: 'charges',
+    week: 1,
+    focus: true,
+    status: 'ready',
+    description: 'funded@local · the Appendix A cases as presets · compare each with zerodha.com/brokerage-calculator',
+    route: '/dev?calc=1&side=BUY&product=MIS&exchange=NSE&qty=100&price=1000&exit=1010#charges',
+    setup: { user: 'funded@local', time: 'midSession' },
+    expect: [
+      '#2 round trip 100 × ₹1,000 → ₹1,010: brokerage ₹40, net +₹917.27 (charter ≈ ₹917.28 — one paisa of GST rounding, see reference-cases.ts)',
+      '#1 intraday buy ₹1L: ₹30.22 (charter ≈ ₹30.25 — SEBI display quirk)',
+      '#8 ₹5,000 intraday: brokerage ₹1.50, NOT ₹20 — the cap is a cap',
+      '#4 vs #6: the same sell with "DP already charged today" ticked is exactly ₹15.34 less',
+      'Trade-window mockup 50 × ₹1,257.50 CNC: STT 62.88 · exch 1.87 · SEBI 0.06 · stamp 9.43 · GST 0.35',
+      'Set price 1000 / qty 100 / CNC buy as broke@local → "Short by ₹99,618.62"',
     ],
   },
 

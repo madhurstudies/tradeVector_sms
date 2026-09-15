@@ -4,6 +4,40 @@ Sprint plan §5 rule 3: one line before you stop. Newest at the top.
 
 ---
 
+## 2026-09-15 — Charge engine, dev tools, production deploy
+
+**Done.** `npm run verify:full` green: 174 tests (153 unit, 21 integration).
+Production live at tradevector-rosy.vercel.app; real account created there.
+
+**Built today:**
+
+- `lib/charges/` — the engine. `calculateCharges`, `roundTrip`,
+  `breakEvenPrice`, `affordability`, `estimateSlippage`; profile resolution
+  from the DB; `hasDpBeenChargedToday` keyed on ISIN. All 12 Appendix A cases
+  pass line by line. Rounding policy is documented in `engine.ts`.
+- `/dev` — scenario runner, price simulator, inspect panel, charge calculator
+  with the Appendix A presets, JSON API at `/dev/api`. `docs/dev-tools.md`.
+- `docs/progress.md` — built vs left, mirrored on the sprint plan. Update it
+  in the same commit as the work.
+
+**Next (Wed 16, your task):** open `/dev` → "Charge engine vs Zerodha
+calculator" → compare every preset with zerodha.com/brokerage-calculator.
+Two paisa-level rounding questions need the calculator to settle — see the
+header of `lib/charges/__tests__/reference-cases.ts`. Then week 2 starts:
+instrument master (Wed 23 in the plan, but Thu 17 is free now).
+
+**Decisions made here that were not in DECISIONS.md:**
+
+- GST is computed on the ROUNDED brokerage + exchange + SEBI lines so the
+  displayed breakdown adds up on a pocket calculator. One place to change.
+- Break-even covers entry + exit + DP (Charter §4.3 rule 5), not entry only
+  (the §13 mockup's number).
+- DP day-aggregation is keyed on ISIN, not instrument id: RELIANCE on NSE and
+  BSE is one scrip in the demat account.
+- Dev-tools state is one shared file per `next dev` process, not per-browser.
+
+---
+
 ## 2026-09-14 — Step zero: foundations + auth + dashboard
 
 **Done.** `npm run verify` green (81 unit tests offline, +4 integration when a

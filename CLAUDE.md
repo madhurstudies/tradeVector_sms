@@ -29,6 +29,7 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
 | Test strategy, seams, fixtures | TESTING |
 | Settled tech choices | `docs/DECISIONS.md` |
 | This week's scope | SPRINT §4 |
+| What is built vs left, open questions | `docs/progress.md` — update in the same commit as the work |
 | Neon/Vercel setup, free-tier limits, storage budget | `docs/deployment.md` |
 | Vercel deploy steps, env-var scoping, region | `docs/vercel-deployment.md` |
 | Dev tools: scenarios, price simulator, `/dev/api` | `docs/dev-tools.md` |

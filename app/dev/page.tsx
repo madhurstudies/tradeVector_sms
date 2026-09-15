@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 
+import { ChargeCalculator, parseCalcInput } from '@/components/dev/charge-calculator';
 import { ConfirmForm } from '@/components/dev/confirm-form';
 import { Badge, Button, Card, cx } from '@/components/ui/primitives';
+import { ZERODHA_DEFAULTS, getActiveRates } from '@/lib/charges';
 import { SEED_USERS } from '@/lib/db/seed-data';
 import { inspectUser, type InspectReport } from '@/lib/dev/inspect';
 import {
@@ -56,6 +58,12 @@ export default async function DevPage({ searchParams }: { searchParams: Promise<
   const now = marketClock.now();
   const session = marketClock.session(now);
   const inspect = state.user ? await inspectUser(state.user).catch(() => null) : null;
+
+  // Charge calculator runs on the dev user's real profile when there is one,
+  // so a profile edit shows up here; otherwise Zerodha defaults.
+  const calcInput = parseCalcInput(sp);
+  const rates = inspect ? await getActiveRates(inspect.user.id).catch(() => ZERODHA_DEFAULTS) : ZERODHA_DEFAULTS;
+  const ratesLabel = inspect ? `${inspect.user.email} profile v${rates.profileVersion}` : 'Zerodha defaults';
 
   return (
     <div className="flex flex-col gap-5">
@@ -230,6 +238,16 @@ export default async function DevPage({ searchParams }: { searchParams: Promise<
             </tbody>
           </table>
         </div>
+      </Card>
+
+      {/* ── Charge calculator ────────────────────────────────────────── */}
+      <Card title="Charge calculator (lib/charges) — compare with zerodha.com/brokerage-calculator">
+        <ChargeCalculator
+          input={calcInput}
+          rates={rates}
+          cashPaise={inspect ? inspect.summary.cashPaise : null}
+          ratesLabel={ratesLabel}
+        />
       </Card>
 
       {/* ── Inspect ──────────────────────────────────────────────────── */}

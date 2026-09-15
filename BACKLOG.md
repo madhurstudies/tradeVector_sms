@@ -17,6 +17,19 @@ on. Month two exists.
 - Playwright E2E
 - Full dev toolbar
 
+## Noticed while building the charge engine
+
+- **Charter §4.4 phase-2 charges** — auto square-off penalty (₹50 + GST),
+  demat AMC, negative-balance brokerage. `charge_profiles` already has
+  `squareoff_penalty_paise`; the engine does not read it yet. Belongs with
+  the auto square-off job (month 2).
+- **Zerodha's rounding of GST** may be floor, not half-up (see
+  `reference-cases.ts`). If so, one function changes. Waiting on the manual
+  check against the calculator.
+- **Charge calculator presets import from `lib/charges/__tests__/`.** Fine
+  for a dev-only page, but if the reference cases ever grow a vitest import
+  the page will break. Keep that file data-only.
+
 ## Noticed while scaffolding
 
 - **`candles` table needs a retention policy from day one.** It is the only
