@@ -290,7 +290,7 @@ on my disk right now."
 ## 7. Verify — do not skip
 
 ```bash
-curl -s https://<your-url>.vercel.app/api/health | python3 -m json.tool
+curl -s https://tradevector-rosy.vercel.app/api/health | python3 -m json.tool
 ```
 
 ```json
@@ -316,7 +316,7 @@ Check four things:
 Then run it **again**:
 
 ```bash
-curl -s https://<your-url>.vercel.app/api/health | grep latencyMs
+curl -s https://tradevector-rosy.vercel.app/api/health | grep latencyMs
 ```
 
 The first call was a Neon cold start (~800 ms, expected). The **second** should
