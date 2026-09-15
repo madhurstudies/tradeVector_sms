@@ -1,9 +1,16 @@
 /**
  * Route gating (Next 16's `proxy.ts`, formerly `middleware.ts`).
  *
- * Uses the Edge-safe half of the Auth.js config (lib/auth/config.ts) — the full
- * config pulls in argon2 and the Postgres driver, neither of which can load on
- * the Edge runtime.
+ * Runs on the Node.js runtime — Next 16 does not support Edge here — but
+ * "proxy is meant to be invoked separately of your render code; you should not
+ * rely on shared modules or globals" (Next docs, proxy.md). So it uses the
+ * lightweight half of the Auth.js config (`lib/auth/config.ts`) and never
+ * touches the database or the dev-tools state.
+ *
+ * In development the gate is off entirely: the dev tools can switch the active
+ * user at runtime through state this file cannot see, and every page already
+ * calls `requireUser()`, which redirects to /login on its own. Nothing is left
+ * unprotected — the check just happens one layer down.
  */
 
 import NextAuth from 'next-auth';
@@ -14,15 +21,12 @@ import { authConfig, PUBLIC_ROUTES } from '@/lib/auth/config';
 const { auth } = NextAuth(authConfig);
 
 export default auth((request) => {
-  const { pathname } = request.nextUrl;
-  const isPublic = PUBLIC_ROUTES.some((r) => pathname.startsWith(r));
-
-  // Seam 3: dev auto-login bypasses the gate entirely. `lib/env.ts` refuses to
-  // boot if TV_DEV_USER is ever set in production, so this cannot leak.
-  if (process.env.NODE_ENV !== 'production' && process.env.TV_DEV_USER) {
+  if (process.env.NODE_ENV !== 'production') {
     return NextResponse.next();
   }
 
+  const { pathname } = request.nextUrl;
+  const isPublic = PUBLIC_ROUTES.some((r) => pathname.startsWith(r));
   const isLoggedIn = Boolean(request.auth?.user);
 
   if (!isLoggedIn && !isPublic) {

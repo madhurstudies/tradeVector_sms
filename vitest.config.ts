@@ -1,17 +1,49 @@
 import { defineConfig } from 'vitest/config';
 
+/**
+ * Two projects with different concurrency:
+ *
+ *  - `unit`: pure logic, no I/O, runs files in parallel. This is what
+ *    `npm run verify` and CI exercise — offline, under ten seconds (CLAUDE.md).
+ *  - `integration`: real Postgres, TRUNCATEs between tests, so its files MUST
+ *    run one at a time or they corrupt each other. Skips itself entirely when
+ *    TEST_DATABASE_URL is absent (see tests/integration/helpers.ts).
+ *
+ * Keying parallelism on TEST_DATABASE_URL does not work here: tests/setup.ts
+ * loads that variable after this config has already been evaluated.
+ */
+
+const shared = {
+  environment: 'node' as const,
+  setupFiles: ['tests/setup.ts'],
+  testTimeout: 10_000,
+};
+
 export default defineConfig({
-  test: {
-    environment: 'node',
-    include: ['tests/**/*.test.ts', 'lib/**/__tests__/**/*.test.ts'],
-    // Integration tests share a database; running files in parallel would have
-    // them truncating each other's rows mid-test.
-    fileParallelism: !process.env.TEST_DATABASE_URL,
-    setupFiles: ['tests/setup.ts'],
-    // Charter constraint: the whole suite runs offline, in under 10 seconds.
-    testTimeout: 10_000,
-  },
   resolve: {
     alias: { '@': import.meta.dirname },
+  },
+  test: {
+    projects: [
+      {
+        test: {
+          ...shared,
+          name: 'unit',
+          include: ['tests/unit/**/*.test.ts', 'lib/**/__tests__/**/*.test.ts'],
+        },
+        resolve: { alias: { '@': import.meta.dirname } },
+      },
+      {
+        test: {
+          ...shared,
+          name: 'integration',
+          include: ['tests/integration/**/*.test.ts'],
+          fileParallelism: false,
+          // Network-bound: one Neon round trip per query, ~50–150 ms each.
+          testTimeout: 30_000,
+        },
+        resolve: { alias: { '@': import.meta.dirname } },
+      },
+    ],
   },
 });

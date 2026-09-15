@@ -64,10 +64,12 @@ describe('development allows dev seams', () => {
     process.env.TV_PROVIDER = 'fixture';
 
     const mod = await import('@/lib/env');
+    const dev = await import('@/lib/dev/state');
 
     expect(mod.env.TV_DEV_USER).toBe('dev-trader@local');
-    expect(mod.devOverridesActive()).toBe(true);
-    expect(mod.devOverrideSummary()).toEqual([
+    // The banner reads the dev-tools state, which starts as the env seams.
+    expect(dev.devOverridesActive()).toBe(true);
+    expect(dev.devOverrideSummary()).toEqual([
       'user=dev-trader@local',
       'clock=2026-09-15T10:32:00+05:30',
       'data=fixture',
@@ -80,9 +82,10 @@ describe('development allows dev seams', () => {
     vi.stubEnv('NODE_ENV', 'development');
     process.env.DATABASE_URL = 'postgres://user:pass@localhost/tradevector_dev';
 
-    const mod = await import('@/lib/env');
-    expect(mod.devOverridesActive()).toBe(false);
-    expect(mod.devOverrideSummary()).toEqual([]);
+    await import('@/lib/env');
+    const dev = await import('@/lib/dev/state');
+    expect(dev.devOverridesActive()).toBe(false);
+    expect(dev.devOverrideSummary()).toEqual([]);
 
     vi.unstubAllEnvs();
   });

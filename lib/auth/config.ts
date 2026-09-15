@@ -1,10 +1,11 @@
 /**
- * Edge-safe Auth.js base config.
+ * Lightweight Auth.js base config — the half `proxy.ts` is allowed to use.
  *
- * Middleware runs on the Edge runtime, where argon2 (a native module) and the
- * Postgres driver cannot load. So the config is split: this half holds only
- * routing and token shape, and `lib/auth/index.ts` adds the Credentials
- * provider that actually touches the database.
+ * Next 16's proxy runs on Node.js, but the docs say it must not rely on shared
+ * modules or globals with render code, and it should stay fast: it runs on
+ * every request. So the config is split. This half holds only routing and
+ * token shape; `lib/auth/index.ts` adds the Credentials provider, which pulls
+ * in argon2 and the Postgres driver.
  */
 
 import type { NextAuthConfig } from 'next-auth';

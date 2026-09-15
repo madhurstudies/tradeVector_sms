@@ -4,8 +4,12 @@
 
 import { db } from '@/lib/db';
 import { marketHolidays } from '@/lib/db/schema';
+import { DevQuoteProvider } from '@/lib/dev/quote-provider';
+import { getDevState } from '@/lib/dev/state';
+import { env } from '@/lib/env';
 import { clock } from '@/lib/time';
 import { MarketClock } from './market-clock';
+import type { QuoteProvider } from './provider';
 
 let cached: { clock: MarketClock; loadedAt: number } | null = null;
 const HOLIDAY_TTL_MS = 60 * 60 * 1000; // an hour; the list changes annually
@@ -38,6 +42,20 @@ export async function getMarketClock(): Promise<MarketClock> {
   const marketClock = new MarketClock(clock, holidays);
   cached = { clock: marketClock, loadedAt: now };
   return marketClock;
+}
+
+/**
+ * The app's QuoteProvider.
+ *
+ * Development: prices from the dev-tools state (`lib/dev/quote-provider.ts`),
+ * settable from the /dev page. Production: `YahooProvider` — sprint week 2
+ * Thursday; until it lands this throws rather than pretending.
+ */
+export function getQuoteProvider(): QuoteProvider {
+  if (env.isProduction || getDevState().provider === 'yahoo') {
+    throw new Error('YahooProvider is not implemented yet (sprint week 2). Use the fixture provider.');
+  }
+  return new DevQuoteProvider();
 }
 
 export { MarketClock, sessionLabel, type Session } from './market-clock';

@@ -111,19 +111,3 @@ function loadEnv() {
 }
 
 export const env = loadEnv();
-
-/** True when any dev seam is active — drives the DEV MODE banner. */
-export function devOverridesActive(): boolean {
-  if (env.isProduction) return false;
-  return DEV_ONLY_KEYS.some((k) => Boolean(process.env[k]));
-}
-
-/** Summary for the dev banner. */
-export function devOverrideSummary(): string[] {
-  const parts: string[] = [];
-  if (env.TV_DEV_USER) parts.push(`user=${env.TV_DEV_USER}`);
-  if (env.TV_FIXED_TIME) parts.push(`clock=${env.TV_FIXED_TIME}`);
-  if (env.TV_PROVIDER) parts.push(`data=${env.TV_PROVIDER}`);
-  if (env.TV_SCALE) parts.push(`scale=${env.TV_SCALE}x`);
-  return parts;
-}

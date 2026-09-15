@@ -1,9 +1,16 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 import { DevBanner } from '@/components/dev-banner';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { getCurrentUser } from '@/lib/auth/session';
 
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
+export default async function AuthLayout({ children }: { children: React.ReactNode }) {
+  // In production proxy.ts bounces a logged-in user off /login before this
+  // renders. In development the proxy is a pass-through (it cannot see the
+  // dev-tools user), so the check lives here too. Harmless duplication.
+  if (await getCurrentUser()) redirect('/dashboard');
+
   return (
     <div className="flex min-h-dvh flex-col">
       <DevBanner />

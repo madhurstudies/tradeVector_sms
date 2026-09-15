@@ -5,8 +5,9 @@
  * Integration tests run only when TEST_DATABASE_URL points at the `test` branch.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 import { parse as parseDotenv } from 'dotenv';
 
@@ -42,3 +43,12 @@ delete process.env.TV_DEV_USER;
 delete process.env.TV_FIXED_TIME;
 delete process.env.TV_PROVIDER;
 delete process.env.TV_SCALE;
+
+// The dev-tools state file is per-run and in the OS temp dir, so no test can
+// ever read or clobber the real .dev-state.json in the project root.
+process.env.TV_DEV_STATE_FILE = join(tmpdir(), `tv-dev-state-${process.pid}.json`);
+try {
+  rmSync(process.env.TV_DEV_STATE_FILE, { force: true });
+} catch {
+  // absent is fine
+}
