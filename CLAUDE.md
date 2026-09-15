@@ -30,14 +30,17 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
 | Settled tech choices | `docs/DECISIONS.md` |
 | This week's scope | SPRINT §4 |
 | Neon/Vercel setup, free-tier limits, storage budget | `docs/deployment.md` |
+| Vercel deploy steps, env-var scoping, region | `docs/vercel-deployment.md` |
+| Dev tools: scenarios, price simulator, `/dev/api` | `docs/dev-tools.md` |
 | Daily workflow, review discipline | `docs/operators-manual.md` |
 
 ## Commands
 
 - Dev:            `npm run dev`
 - Dev (market open, replay data): `npm run dev:market`
-- Verify:         `npm run verify`  (typecheck + lint + test)
-- Test only:      `npm run test`
+- Verify:         `npm run verify`  (typecheck + lint + unit tests — offline, <10 s)
+- Verify + DB:    `npm run verify:full`  (adds integration tests against the Neon `test` branch — run before committing anything that touches the database)
+- Test only:      `npm run test` (all) · `npm run test:unit` · `npm run test:integration`
 - Reset local DB: `npm run db:reset`
 - Migrate:        `npx drizzle-kit push`
 
@@ -95,6 +98,9 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
 - Run `npm run verify` and iterate until green before saying a task is done.
 - Show test output as evidence, don't just assert success.
 - If a task isn't in SPRINT §4 for this week, ask before building it.
+- A feature is done when its scenarios are in `lib/dev/scenarios.ts` with
+  `status: 'ready'` (see `docs/dev-tools.md` §5). That registry is the
+  executable form of TESTING §D.9 and is what "Test now" on `/dev` runs.
 - `npm run audit` greps for invariant violations the linter cannot see
   (raw `new Date()`, UPDATEs against append-only tables, direct Yahoo calls,
   `any`). CI runs it on every push.

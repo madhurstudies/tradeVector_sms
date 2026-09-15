@@ -523,15 +523,20 @@ Build this in Phase 1. It will pay for itself within a week — every hour you'd
 
 The specific situations you must be able to reach on demand. Keep this list in the repo and tick them off.
 
+> **Source of truth: `lib/dev/scenarios.ts`.** Each entry there is one of these
+> lines made executable — "Test now" on `/dev`, a curl to `/dev/api`, or an
+> integration test all apply the same scenario. Ticks below mirror `status:
+> 'ready'` in that file. See `docs/dev-tools.md`.
+
 ### Market state
-- [ ] Pre-open (09:05) — orders queue, no fills
-- [ ] Just opened (09:16)
-- [ ] Mid-session (12:30)
-- [ ] Just before square-off (15:18)
-- [ ] During square-off window (15:22)
-- [ ] After close (17:00) — orders queue for tomorrow
-- [ ] Weekend
-- [ ] Trading holiday
+- [x] Pre-open (09:05) — orders queue, no fills
+- [x] Just opened (09:16)
+- [x] Mid-session (12:30)
+- [x] Just before square-off (15:18)
+- [x] During square-off window (15:22)
+- [x] After close (17:00) — orders queue for tomorrow
+- [x] Weekend
+- [x] Trading holiday
 - [ ] Muhurat session (unusual hours)
 
 ### Price behaviour
@@ -544,11 +549,11 @@ The specific situations you must be able to reach on demand. Keep this list in t
 - [ ] Data source returns a stale timestamp
 
 ### Account state
-- [ ] Zero funds
-- [ ] Insufficient funds for order
+- [x] Zero funds
+- [x] Insufficient funds for order
 - [ ] Exactly enough for the order but not the charges ← **easy bug**
 - [ ] Large portfolio with mixed P&L
-- [ ] No trade history (analytics empty state)
+- [x] No trade history (analytics empty state)
 - [ ] Single trade (division-by-zero in ratio metrics) ← **easy bug**
 
 ### Charges

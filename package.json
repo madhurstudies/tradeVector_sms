@@ -12,10 +12,10 @@
     "build": "next build",
     "start": "next start",
     "test": "vitest run",
-    "test:watch": "vitest",
+    "test:watch": "vitest --project unit",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "verify": "npm run typecheck && npm run lint && npm run test",
+    "verify": "npm run typecheck && npm run lint && npm run test:unit",
     "audit": "bash scripts/audit.sh",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
@@ -24,7 +24,10 @@
     "db:reset": "drizzle-kit push --force && npm run db:seed",
     "db:snapshot": "bash scripts/db/snapshot.sh",
     "job:keepalive": "tsx scripts/jobs/keepalive.ts",
-    "job:housekeeping": "tsx scripts/jobs/housekeeping.ts"
+    "job:housekeeping": "tsx scripts/jobs/housekeeping.ts",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "verify:full": "npm run typecheck && npm run lint && npm run test"
   },
   "repository": {
     "type": "git",

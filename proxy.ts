@@ -46,7 +46,12 @@ export const config = {
   // `api/health` is deliberately outside the gate: an uptime check, a Vercel
   // health probe, or you on a phone cannot present a session cookie. It exposes
   // no user data — only reachability, session state, and seed-leak counts.
+  //
+  // `dev` is outside it too, for a different reason: it has its own gate
+  // (`notFound()` in app/dev/layout.tsx and a 404 in the API route) which is
+  // stricter than this one — a real 404 in production rather than a redirect
+  // to /login that hints the route exists.
   matcher: [
-    '/((?!api/auth|api/health|_next/static|_next/image|icons|favicon.ico|manifest.webmanifest|sw.js).*)',
+    '/((?!api/auth|api/health|dev|_next/static|_next/image|icons|favicon.ico|manifest.webmanifest|sw.js).*)',
   ],
 };

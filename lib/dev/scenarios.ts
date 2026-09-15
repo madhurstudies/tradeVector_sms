@@ -1,0 +1,275 @@
+/**
+ * The scenario catalogue (Appendix D §D.9), made executable.
+ *
+ * A scenario is a named, deterministic world: which seed user you are, what
+ * time it is, what things cost, and any extra database state — plus the route
+ * to land on and what you should expect to see there. "Test now" on the /dev
+ * page applies one; so can a curl to /dev/api; so can an integration test.
+ * The same id means the same world in all three, which is what makes "it broke
+ * in `account-broke`" reproducible.
+ *
+ * THIS FILE IS THE SOURCE OF TRUTH for §D.9. When a feature lands, its
+ * scenarios are added here and flipped to `ready` — that is part of the
+ * feature's definition of done (CLAUDE.md, Working agreement).
+ *
+ * Deterministic on purpose: no random data. ₹500 is ₹500 every time.
+ */
+
+import type { Db } from '@/lib/db';
+import { type SeedSymbol, type SeedUserEmail } from '@/lib/db/seed-data';
+import type { DevProvider } from '@/lib/dev/state';
+import { TIME_PRESETS, type TimePreset } from '@/lib/time/presets';
+
+export type Feature =
+  | 'auth'
+  | 'dashboard'
+  | 'market-state'
+  | 'account'
+  | 'watchlist'
+  | 'orders'
+  | 'charges'
+  | 'positions';
+
+export const FEATURE_LABELS: Record<Feature, string> = {
+  auth: 'Auth',
+  dashboard: 'Dashboard',
+  'market-state': 'Market state',
+  account: 'Account state',
+  watchlist: 'Watchlist',
+  orders: 'Orders',
+  charges: 'Charges',
+  positions: 'Positions',
+};
+
+export interface SeedContext {
+  userId: string;
+  db: Db;
+}
+
+export interface ScenarioSetup {
+  /** Seed user to act as. `null` = no dev user: the real Auth.js session path. */
+  user: SeedUserEmail | null;
+  /** A TIME_PRESETS key or an ISO instant with offset. Absent = system clock. */
+  time?: TimePreset | string;
+  provider?: DevProvider;
+  /** symbol → LTP in paise, merged over DEFAULT_FIXTURE_PRICES. */
+  quotes?: Partial<Record<SeedSymbol, number>>;
+  /**
+   * Extra database state — the "arrange" step. MUST be idempotent: applying a
+   * scenario twice has to leave the same world as applying it once.
+   */
+  seed?: (ctx: SeedContext) => Promise<void>;
+}
+
+export interface Scenario {
+  /** kebab-case, stable — it appears in URLs, tests and the banner. */
+  id: string;
+  title: string;
+  feature: Feature;
+  /** Sprint week the feature belongs to. */
+  week: 1 | 2 | 3 | 4;
+  /** Shown under "Now testing" on /dev. Flip as features land. */
+  focus?: boolean;
+  /** `not-built` scenarios are listed greyed out so the catalogue is visible now. */
+  status: 'ready' | 'not-built';
+  /** One line: what this sets up. */
+  description: string;
+  /** Where "Test now" lands. */
+  route: string;
+  setup: ScenarioSetup;
+  /** What to look for. Rendered as a checklist on the card. */
+  expect: string[];
+}
+
+/** Resolve a scenario's `time` to an ISO instant, or undefined for the system clock. */
+export function resolveScenarioTime(time: ScenarioSetup['time']): string | undefined {
+  if (!time) return undefined;
+  if (time in TIME_PRESETS) return TIME_PRESETS[time as TimePreset];
+  return time;
+}
+
+const marketState = (
+  id: string,
+  preset: TimePreset,
+  title: string,
+  expectBadge: string,
+  extra: string[] = [],
+): Scenario => ({
+  id,
+  title,
+  feature: 'market-state',
+  week: 1,
+  status: 'ready',
+  description: `funded@local · clock at ${TIME_PRESETS[preset].replace('T', ' ').slice(0, 16)} IST`,
+  route: '/dashboard',
+  setup: { user: 'funded@local', time: preset },
+  expect: [`Header badge reads "${expectBadge}"`, ...extra],
+});
+
+export const SCENARIOS: readonly Scenario[] = [
+  // ── Account state (§D.9) ────────────────────────────────────────────────
+  {
+    id: 'account-empty',
+    title: 'Empty account',
+    feature: 'account',
+    week: 1,
+    focus: true,
+    status: 'ready',
+    description: 'empty@local · ₹0 · no ledger · mid-session',
+    route: '/dashboard',
+    setup: { user: 'empty@local', time: 'midSession' },
+    expect: [
+      'Available cash shows ₹0.00',
+      'Charges paid says "no trades yet"',
+      'Ledger card shows "Add virtual funds to begin"',
+      'Positions and Holdings show their empty states',
+    ],
+  },
+  {
+    id: 'account-funded',
+    title: 'Funded account',
+    feature: 'account',
+    week: 1,
+    focus: true,
+    status: 'ready',
+    description: 'funded@local · ₹5,00,000 · one opening deposit · mid-session',
+    route: '/dashboard',
+    setup: { user: 'funded@local', time: 'midSession' },
+    expect: [
+      'Available cash shows ₹5,00,000.00',
+      'Ledger shows one DEPOSIT row, balance ₹5,00,000.00',
+      'Greeting reads "Good afternoon, Funded Account"',
+    ],
+  },
+  {
+    id: 'account-broke',
+    title: 'Broke account',
+    feature: 'account',
+    week: 1,
+    focus: true,
+    status: 'ready',
+    description: 'broke@local · ₹500 · the insufficient-funds user',
+    route: '/dashboard',
+    setup: { user: 'broke@local', time: 'midSession' },
+    expect: ['Available cash shows ₹500.00', 'Ledger shows one DEPOSIT of ₹500.00'],
+  },
+  {
+    id: 'account-exact-minus-charges',
+    title: 'Exactly enough for the order, not the charges',
+    feature: 'account',
+    week: 3,
+    status: 'not-built',
+    description: 'The "easy bug" from §D.9 — order value fits, order value + charges does not',
+    route: '/watchlist',
+    setup: { user: 'broke@local', time: 'midSession' },
+    expect: ['Order is rejected with an insufficient-funds message that names the charges'],
+  },
+
+  // ── Market state (§D.9) ─────────────────────────────────────────────────
+  marketState('market-pre-open', 'preOpen', 'Pre-open (09:05)', 'Pre-open', [
+    'Orders would queue, not fill (week 3)',
+  ]),
+  marketState('market-just-opened', 'justOpened', 'Just opened (09:16)', 'Market open'),
+  marketState('market-mid-session', 'midSession', 'Mid-session (12:30)', 'Market open'),
+  marketState('market-before-squareoff', 'beforeSquareoff', 'Before square-off (15:18)', 'Market open'),
+  marketState(
+    'market-squareoff-window',
+    'duringSquareoff',
+    'Square-off window (15:22)',
+    'Square-off window',
+    ['Badge is the warning tone, not the open tone'],
+  ),
+  marketState('market-after-close', 'afterClose', 'After close (17:00)', 'Market closed'),
+  marketState('market-weekend', 'weekend', 'Weekend (Sat 19 Sep)', 'Weekend'),
+  marketState('market-holiday', 'holiday', 'Trading holiday (Dussehra, 20 Oct)', 'Market holiday', [
+    'Proves the seeded market_holidays table is read — a weekday reading as a holiday',
+    'Trading day badge reads 2026-10-20',
+  ]),
+
+  // ── Auth ────────────────────────────────────────────────────────────────
+  {
+    id: 'auth-login-form',
+    title: 'Real login form',
+    feature: 'auth',
+    week: 1,
+    status: 'ready',
+    description: 'No dev user — the genuine Auth.js path. Password: tradevector-dev-password',
+    route: '/login',
+    setup: { user: null },
+    expect: [
+      'Wrong password → "Incorrect email or password." with no hint which was wrong',
+      'FUNDED@LOCAL with the right password signs in — email is case-insensitive',
+      'Lands on /dashboard as Funded Account; Sign out returns to /login',
+    ],
+  },
+
+  // ── Not built yet — visible so the catalogue is complete ────────────────
+  {
+    id: 'watchlist-search',
+    title: 'Search and add to watchlist',
+    feature: 'watchlist',
+    week: 2,
+    status: 'not-built',
+    description: 'funded@local · search RELIANCE · see delayed LTP with quote timestamp',
+    route: '/watchlist',
+    setup: { user: 'funded@local', time: 'midSession' },
+    expect: ['LTP ₹1,257.50 with a "delayed ~15 min" badge and a quoted-at time'],
+  },
+  {
+    id: 'order-market-buy-cnc',
+    title: 'Market buy, CNC',
+    feature: 'orders',
+    week: 3,
+    status: 'not-built',
+    description: 'funded@local · RELIANCE at ₹1,257.50 · buy 50 · the charter §4.2 worked example',
+    route: '/watchlist',
+    setup: { user: 'funded@local', time: 'midSession', quotes: { RELIANCE: 125_750 } },
+    expect: [
+      'Charge preview matches the hand calculation: STT ₹62.88, exch ₹1.87, SEBI ₹0.06, stamp ₹9.43, GST ₹0.35',
+      'Thesis is required — submit is blocked without it',
+      'After placing: holding appears, ledger shows the debit',
+    ],
+  },
+  {
+    id: 'charges-dp-once-per-day',
+    title: 'DP charged once per scrip per day',
+    feature: 'charges',
+    week: 3,
+    status: 'not-built',
+    description: 'Two CNC sells of the same scrip on one trading day',
+    route: '/holdings',
+    setup: { user: 'funded@local', time: 'midSession' },
+    expect: ['Second sell of the day shows ₹0 DP; first shows ₹15.34 (₹13 + GST)'],
+  },
+  {
+    id: 'charges-intraday-cap-binds',
+    title: 'Intraday brokerage cap binds',
+    feature: 'charges',
+    week: 3,
+    status: 'not-built',
+    description: 'MIS order large enough that 0.03% of turnover exceeds ₹20',
+    route: '/watchlist',
+    setup: { user: 'funded@local', time: 'midSession' },
+    expect: ['Brokerage shows exactly ₹20.00, not 0.03%'],
+  },
+];
+
+const BY_ID = new Map(SCENARIOS.map((s) => [s.id, s]));
+
+export function getScenario(id: string): Scenario | undefined {
+  return BY_ID.get(id);
+}
+
+export function scenariosByFeature(): Map<Feature, Scenario[]> {
+  const out = new Map<Feature, Scenario[]>();
+  for (const s of SCENARIOS) {
+    const list = out.get(s.feature) ?? [];
+    list.push(s);
+    out.set(s.feature, list);
+  }
+  return out;
+}
+
+export function focusScenarios(): Scenario[] {
+  return SCENARIOS.filter((s) => s.focus && s.status === 'ready');
+}
