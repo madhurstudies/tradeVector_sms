@@ -99,7 +99,7 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
 - Show test output as evidence, don't just assert success.
 - If a task isn't in SPRINT §4 for this week, ask before building it.
 - A feature is done when its scenarios are in `lib/dev/scenarios.ts` with
-  `status: 'ready'` (see `docs/dev-tools.md` §5). That registry is the
+  `status: 'ready'` (see `docs/dev-tools.md` §6). That registry is the
   executable form of TESTING §D.9 and is what "Test now" on `/dev` runs.
 - `npm run audit` greps for invariant violations the linter cannot see
   (raw `new Date()`, UPDATEs against append-only tables, direct Yahoo calls,

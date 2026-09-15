@@ -9,7 +9,78 @@ catalogue): task-first ("test the empty dashboard") rather than knob-first
 
 ---
 
-## 1. Is this needed if Claude can test?
+## 1. Opening it
+
+### Step by step
+
+1. **Open a terminal in the project folder.**
+
+   ```bash
+   cd ~/projects_and_paths/tradeVector_sms
+   ```
+
+2. **Check `.env.local` points at your `dev` branch** — never `production`.
+   The dev tools can deposit funds and reseed; you want that on the branch
+   that is meant to be thrown away.
+
+   ```bash
+   grep -oE '@ep-[a-z]+-[a-z]+' .env.local | head -1
+   # dev = @ep-proud-hat · test = @ep-orange-term · production = @ep-crimson-tree
+   ```
+
+3. **Start the dev server.**
+
+   ```bash
+   npm run dev
+   ```
+
+   Wait for `✓ Ready` (about 3 seconds). Leave this terminal open — the server
+   runs as long as it does. `Ctrl+C` there stops it.
+
+4. **Open the portal in a browser.**
+
+   ```
+   http://localhost:3000/dev
+   ```
+
+   You should see a page with a **red top border** and `DEV TOOLS` in the
+   header. The red border is deliberate: this page can never be mistaken for
+   the real app.
+
+That is all. No login — you use this page to *choose* who you are.
+
+### First run: see the whole loop in two minutes
+
+1. Under **Now testing**, find **Broke account** → **Test now**.
+   You land on `/dashboard` as `broke@local` showing **₹500.00**, with a red
+   DEV MODE banner naming the scenario. Tick the card's checklist against what
+   you see.
+2. Click **dev tools** in that banner to come back.
+3. **World → Clock → holiday**. The badge reads "Market holiday". Click
+   **Dashboard** in the header — the app's own badge shows the same thing.
+   That is the clock seam changing with no restart.
+4. **Prices → RELIANCE → +2%**. LTP moves to 1,282.65 and the Change column
+   turns green. (Nothing in the app *shows* prices until week 2, but the
+   provider is already serving this.)
+5. **World → User → "— none (real login) —" → switch**, then **Login** in the
+   header. This is the genuine Auth.js form. Every seed user's password is
+   `tradevector-dev-password`; try a wrong one first to see the error.
+6. **World → reset db** whenever you want the seeded world back.
+
+### If something is off
+
+| You see | Cause | Fix |
+|---|---|---|
+| `404` on `/dev` | The server is not running under `npm run dev`, or you are on the Vercel URL | It only exists on `localhost` under `next dev` — by design (§7) |
+| "Dev user X does not exist in this database" | The dev branch has not been seeded | **reset db** on `/dev`, or `npm run db:seed` |
+| "Refusing: this database holds N non-seed user(s)" on reset | You registered an account by hand on the dev branch | Delete that row, or point `.env.local` at a fresh Neon branch — see §7 |
+| Port 3000 already in use | Another process holds it | `npm run dev -- --port 3001` and use that port |
+| A change on `/dev` does not show on the dashboard | Browser back-button cache | Use a link, not the back button, or hard-refresh |
+| Prices you set do not appear anywhere in the app | Nothing renders prices yet | Week 2 (watchlist + LTP). The JSON API shows them now: `curl localhost:3000/dev/api \| jq .state.quotes` |
+
+---
+
+## 2. Is this needed if Claude can test?
 
 Not for **correctness**. `npm run verify` — typecheck, lint, 109 unit tests,
 offline, under ten seconds — plus the integration suite against the Neon `test`
@@ -27,7 +98,7 @@ you click "Test now", Claude curls `/dev/api`, or an integration test calls
 `applyScenario('account-broke')`. When you say "it broke in `account-broke`",
 Claude can reproduce it exactly.
 
-## 2. How Claude uses it
+## 3. How Claude uses it
 
 Three ways, none of which need a browser:
 
@@ -50,7 +121,7 @@ and asserts the same world both times — the idempotency contract.
 
 ---
 
-## 3. The page
+## 4. The page
 
 ```
 ┌─ WORLD ──────────────────────────────────── [clear state] [reset db] ─┐
@@ -85,7 +156,7 @@ and asserts the same world both times — the idempotency contract.
 | Data | Which `QuoteProvider` is live. Only `fixture` exists until week 2. |
 | Cash | Deposit into the current dev user through `lib/db/queries/funds.ts` — the same write path the Funds page will use, so a dev-tools deposit is indistinguishable from a real one. |
 | clear state | Delete `.dev-state.json`. Back to whatever the env vars say (`npm run dev:market` still works). |
-| reset db | Wipe every `is_seed_data = true` row and reseed. Asks first. Refuses if the database holds any non-seed user — see §6. |
+| reset db | Wipe every `is_seed_data = true` row and reseed. Asks first. Refuses if the database holds any non-seed user — see §7. |
 
 ### Now testing
 
@@ -117,7 +188,7 @@ against your hand calculation.
 
 ---
 
-## 4. The JSON API
+## 5. The JSON API
 
 `GET /dev/api` returns the same snapshot every command returns:
 
@@ -161,7 +232,7 @@ curl -s $API | jq '.inspect.summary, .inspect.trades[0].breakdown'
 
 ---
 
-## 5. Adding a scenario (part of a feature's definition of done)
+## 6. Adding a scenario (part of a feature's definition of done)
 
 Open `lib/dev/scenarios.ts` and add an entry:
 
@@ -201,7 +272,7 @@ feature lands.
 
 ---
 
-## 6. How it works, and the trade-offs
+## 7. How it works, and the trade-offs
 
 ### One shared state, in a file
 
