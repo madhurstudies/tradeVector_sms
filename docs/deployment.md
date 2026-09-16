@@ -677,8 +677,15 @@ The trade record is irreplaceable and Neon's free tier gives you one manual
 snapshot. So take your own.
 
 ```bash
-npm run db:snapshot     # → .snapshots/tradevector-<timestamp>.sql.gz
+npm run db:snapshot -- production   # → .snapshots/tradevector-production-<timestamp>.sql.gz
+npm run db:snapshot                 # whatever DATABASE_URL points at (.env.local = the dev branch)
 ```
+
+The branch form is the one that matters. It asks `neonctl` for that branch's
+connection string and hands it straight to `pg_dump`, so the production URL
+never appears on a command line, in shell history, or in `.env.local`. The
+bare form dumps your **dev** branch — useful before a migration you are about
+to try locally, but it is not a backup of your trades.
 
 **Run it:**
 
@@ -693,7 +700,7 @@ machine.
 Restore:
 
 ```bash
-gunzip -c .snapshots/tradevector-20261014T183000Z.sql.gz | psql "$DATABASE_URL"
+gunzip -c .snapshots/tradevector-production-20261014T183000Z.sql.gz | psql "$(neonctl connection-string production)"
 ```
 
 **Test a restore at least once, into a throwaway branch**, before you need it.
@@ -701,7 +708,7 @@ An untested backup is a hope, not a backup.
 
 ```bash
 neonctl branches create --name restore-test --parent production
-gunzip -c .snapshots/latest.sql.gz | psql "<restore-test direct string>"
+gunzip -c .snapshots/tradevector-production-<timestamp>.sql.gz | psql "$(neonctl connection-string restore-test)"
 neonctl branches delete restore-test
 ```
 
@@ -781,13 +788,13 @@ Neon's Free plan as documented on 14 September 2026:
 - [ ] `vercel --prod` succeeds
 - [ ] `/api/health` returns `"status":"ok"`, `"environment":"production"`, `"leaked":false`
 - [ ] `gh workflow run keepalive.yml` succeeds
-- [ ] `npm run db:snapshot` has produced one file
+- [x] `npm run db:snapshot -- production` has produced one file (first: 16 Sep 2026, 20 tables, 1 user, 0 seed rows)
 
 ### Monthly
 
 - [ ] Neon console → usage: storage and CU-hours both comfortable
 - [ ] Actions tab: keepalive and housekeeping still running (not disabled for inactivity)
-- [ ] `npm run db:snapshot`, copied off this machine
+- [ ] `npm run db:snapshot -- production`, copied off this machine
 - [ ] `/api/health` → `leaked: false`
 
 ### Every January

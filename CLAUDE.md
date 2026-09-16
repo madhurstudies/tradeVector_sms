@@ -47,6 +47,7 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
 - End to end:     `npm run test:e2e`  (Playwright + Chromium, real browser against `next dev` on :3100 and the Neon `test` branch; ~1 min; not in CI — run before a release)
 - Reset local DB: `npm run db:reset`
 - Migrate:        `npx drizzle-kit push`
+- Backup prod:    `npm run db:snapshot -- production`  (neonctl fetches the URL; never paste it)
 
 ## Non-negotiable rules
 

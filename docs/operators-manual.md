@@ -535,7 +535,7 @@ The thing that must never invert: Claude decides *how*, you decide *what* and
 | 2 | Review the sprint plan. Tick completed rows. Move slipped ones honestly. |
 | 3 | Read `BACKLOG.md`. Delete anything you no longer want. Most of it. |
 | 4 | Prune `CLAUDE.md`. Any rule Claude now follows without being told? Delete it, or convert it to a lint rule. |
-| 5 | Run `npm run db:snapshot`. Backup. |
+| 5 | Run `npm run db:snapshot -- production`. Backup. Copy the file off this machine. |
 | 6 | Write one paragraph in `NOTES.md`: what worked, what fought you. |
 
 Step 4 matters more than it looks. `CLAUDE.md` should **shrink** over time as

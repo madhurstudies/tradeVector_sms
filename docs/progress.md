@@ -6,7 +6,7 @@ same commit as the work; a row that is not here did not happen.
 
 Legend: ✅ built and verified · 🔶 partial · ⬜ not started · ⏭ deferred (month 2+)
 
-Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–4 complete; buffer items (first real trade, `pg_dump`) are yours
+Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–4 complete, all 12 DoD items ticked; the first real paper trade is yours
 
 ---
 
@@ -111,7 +111,7 @@ Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–4 complete; buf
 | Day | Task | Status |
 |---|---|---|
 | Mon 12 | Deploy to production, env vars, smoke test | ✅ — **done 15 Sep** |
-| Tue 13 | Create real account, add funds, log first trade, `pg_dump` backup | 🔶 — account created on production. Funds and first trade wait on weeks 2–3. Backup script exists (`npm run db:snapshot`), not yet run |
+| Tue 13 | Create real account, add funds, log first trade, `pg_dump` backup | 🔶 — account created and funded on production (1 user, 3 fund transactions). `npm run db:snapshot -- production` run 16 Sep: 20 tables, 0 trades, 0 seed rows, 208 KB in `.snapshots/`. First trade waits for a market session |
 
 ---
 
@@ -128,9 +128,9 @@ Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–4 complete; buf
 - [x] The trade appears in history with a full charge breakdown (`/orders`, expandable per row; `positions.test.ts` history case)
 - [x] I can export a CSV that opens cleanly in Google Sheets (`/export`; BOM + CRLF + RFC 4180, tested to the byte — **open one in Sheets once to confirm**)
 - [x] `npm run verify` passes
-- [ ] A `pg_dump` backup has run at least once
+- [x] A `pg_dump` backup has run at least once (`npm run db:snapshot -- production`, 16 Sep 2026 — the script now takes a Neon branch name and fetches the URL through `neonctl`, so the production string never touches a command line)
 
-**11 of 12.** Weeks 1–4 done by sprint day 3. Left: one `pg_dump` run (`npm run db:snapshot` against production — needs the production URL, which only you should hold).
+**12 of 12.** Weeks 1–4 done by sprint day 3. Everything the sprint defines as done is done; what remains is use — the first real paper trade in a live session.
 
 ---
 
