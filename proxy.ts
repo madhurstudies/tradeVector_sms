@@ -51,7 +51,12 @@ export const config = {
   // (`notFound()` in app/dev/layout.tsx and a 404 in the API route) which is
   // stricter than this one — a real 404 in production rather than a redirect
   // to /login that hints the route exists.
+  //
+  // `api/export` answers 401 itself: a download link that redirected to
+  // /login would save the login page as "trades.csv". `offline` is static and
+  // holds no data; the service worker caches it at install, and a redirect
+  // would cache the login page in its place.
   matcher: [
-    '/((?!api/auth|api/health|dev|_next/static|_next/image|icons|favicon.ico|manifest.webmanifest|sw.js).*)',
+    '/((?!api/auth|api/health|api/export|dev|offline|_next/static|_next/image|icons|favicon.ico|manifest.webmanifest|sw.js).*)',
   ],
 };
