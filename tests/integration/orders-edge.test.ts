@@ -218,6 +218,40 @@ describe.skipIf(!HAS_TEST_DB)('placeMarketOrder — edge cases', () => {
     expect(await getCashBalance(funded)).toBe(50_000_000 + net);
   });
 
+  it('editing the charge profile creates a new version; later fills snapshot it, earlier fills keep theirs', async () => {
+    const { createProfileVersion, getActiveRates, getActiveProfile } = await import('@/lib/charges/profile');
+    const { ZERODHA_DEFAULTS } = await import('@/lib/charges/defaults');
+    const { db } = await import('@/lib/db');
+    const { chargeBreakdowns, chargeProfiles } = await import('@/lib/db/schema');
+    const { eq } = await import('drizzle-orm');
+
+    const before = await place(funded, 'RELIANCE', 125_750, { quantity: 10 });
+    expect(before.status === 'FILLED' && before.preview.charges.profileVersion).toBe(1);
+
+    const { profileVersion: _v, ...defaults } = ZERODHA_DEFAULTS;
+    const v2 = await createProfileVersion(funded, { ...defaults, dpEnabled: false, brokerageDelBps: 20 }, 'Discount broker');
+    expect(v2).toMatchObject({ version: 2, isActive: true, name: 'Discount broker', dpEnabled: false });
+    const rows = await db.select({ version: chargeProfiles.version, isActive: chargeProfiles.isActive }).from(chargeProfiles).where(eq(chargeProfiles.userId, funded));
+    expect(rows.sort((a, b) => a.version - b.version)).toEqual([{ version: 1, isActive: false }, { version: 2, isActive: true }]);
+    expect(await getActiveRates(funded)).toMatchObject({ profileVersion: 2, dpEnabled: false, brokerageDelBps: 20 });
+    expect((await getActiveProfile(funded)).version).toBe(2);
+
+    const after = await place(funded, 'RELIANCE', 125_750, { side: 'SELL', quantity: 10 });
+    expect(after.status).toBe('FILLED');
+    if (after.status !== 'FILLED' || before.status !== 'FILLED') return;
+    expect(after.preview.charges.profileVersion).toBe(2);
+    expect(after.preview.charges.dpChargePaise).toBe(0); // the new profile has DP off
+    expect(after.preview.charges.brokeragePaise).toBe(2514); // 0.2 % of ₹1,256.85 × 10 = ₹25.137 → ₹25.14
+
+    const [old] = await db.select().from(chargeBreakdowns).where(eq(chargeBreakdowns.tradeId, before.tradeId));
+    expect(old?.profileVersion).toBe(1); // untouched
+
+    // Back to defaults is a third version, not an edit of the first.
+    const v3 = await createProfileVersion(funded, defaults, 'Zerodha defaults');
+    expect(v3.version).toBe(3);
+    expect(await getActiveRates(funded)).toEqual({ ...ZERODHA_DEFAULTS, profileVersion: 3 });
+  });
+
   it('R-multiple is negative on a losing close and scales with the planned risk', async () => {
     const { db } = await import('@/lib/db');
     const { positions } = await import('@/lib/db/schema');

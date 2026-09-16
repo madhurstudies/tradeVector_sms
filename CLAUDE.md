@@ -108,6 +108,8 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
 - Positions/Holdings numbers come from `markPosition()` in `lib/trading/mark.ts`
   (gross P&L and "net if closed now" side by side). Never compute P&L in a
   component.
+- Charge profiles are versioned: never UPDATE a rate on an existing row; use
+  `createProfileVersion()` in `lib/charges/profile.ts`.
 - `placeMarketOrder()` in `lib/trading/place-order.ts` is the ONLY write path
   for orders/trades/positions/charge_breakdowns and the trade ledger rows.
   v0.1: market orders, 09:15–15:30 only, SELL closes an existing position,

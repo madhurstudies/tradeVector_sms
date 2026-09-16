@@ -4,7 +4,7 @@
  * it are append-only and reference it, so its numbers can always be rebuilt.
  */
 
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 
 import type { Product } from '@/lib/charges/types';
 import { db, type DbOrTx } from '@/lib/db';
@@ -60,4 +60,15 @@ export async function openQuantitiesByInstrument(userId: string, conn: DbOrTx = 
     out.set(r.instrumentId, held);
   }
   return out;
+}
+
+/** Every position, open and closed, newest first — the export's view. */
+export async function listAllPositions(userId: string, limit = 10_000, conn: DbOrTx = db): Promise<OpenPositionRow[]> {
+  return conn
+    .select({ position: positions, instrument: instruments })
+    .from(positions)
+    .innerJoin(instruments, eq(instruments.id, positions.instrumentId))
+    .where(eq(positions.userId, userId))
+    .orderBy(desc(positions.openedAt), desc(positions.id))
+    .limit(limit);
 }

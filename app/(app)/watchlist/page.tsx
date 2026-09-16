@@ -52,8 +52,8 @@ export default async function Page() {
         ) : (
           <ul className="-mx-4 -my-4 divide-y divide-line">
             {items.map((it, idx) => (
-              <li key={it.itemId} className="flex items-center gap-3 px-4 py-2.5">
-                <div className="min-w-0 flex-1">
+              <li key={it.itemId} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
+                <div className="min-w-[9rem] flex-1">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium">{it.instrument.symbol}</span>
                     <Badge tone={it.instrument.exchange === 'NSE' ? 'neutral' : 'closed'}>{it.instrument.exchange}</Badge>

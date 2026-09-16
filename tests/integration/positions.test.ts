@@ -1,6 +1,9 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { HAS_TEST_DB, resetTestDb } from './helpers';
+
+// No Auth.js session in a test process: the export route falls through to it when no dev user is set.
+vi.mock('@/lib/auth', () => ({ auth: async () => null }));
 
 /**
  * The seeded position users and the Positions/Holdings view over them. The
@@ -56,6 +59,57 @@ describe.skipIf(!HAS_TEST_DB)('open positions view', () => {
     expect(seeded.every((t) => t.n)).toBe(true);
 
     expect((await getOpenPositionsView(holdings, 'MIS')).rows).toEqual([]);
+  });
+
+  it('the trade history filters by IST day, symbol, product, side and status, and carries the journal', async () => {
+    const { listOrders } = await import('@/lib/db/queries/orders');
+    const { parseHistoryFilters } = await import('@/lib/trading/history-filters');
+
+    const all = await listOrders(holdings);
+    expect(all.map((r) => r.instrument.symbol)).toEqual(['TCS', 'RELIANCE']); // newest first; both placed at the same instant → higher id first
+    expect(all[1]?.journal?.thesis).toBe('Breakout above 1250 resistance on volume');
+    expect(all[1]?.charges?.totalPaise).toBe(7435);
+
+    expect((await listOrders(holdings, parseHistoryFilters({ symbol: 'reliance' }))).map((r) => r.instrument.symbol)).toEqual(['RELIANCE']);
+    expect(await listOrders(holdings, parseHistoryFilters({ product: 'MIS' }))).toEqual([]);
+    expect((await listOrders(holdings, parseHistoryFilters({ side: 'BUY', status: 'FILLED' }))).length).toBe(2);
+    expect(await listOrders(holdings, parseHistoryFilters({ status: 'REJECTED' }))).toEqual([]);
+    // The seed traded on 15 Sep IST: that day matches, the day after does not.
+    expect((await listOrders(holdings, parseHistoryFilters({ from: '2026-09-15', to: '2026-09-15' }))).length).toBe(2);
+    expect(await listOrders(holdings, parseHistoryFilters({ from: '2026-09-16' }))).toEqual([]);
+    expect(await listOrders(holdings, parseHistoryFilters({ to: '2026-09-14' }))).toEqual([]);
+    expect((await listOrders(holdings, undefined, 1)).length).toBe(1);
+  });
+
+  it('GET /api/export/<dataset> streams a BOM-prefixed CSV for the signed-in user, 401 without one, 404 for an unknown name', async () => {
+    const { GET } = await import('@/app/api/export/[dataset]/route');
+    const { setUser } = await import('@/lib/dev/commands');
+    const call = (dataset: string) => GET(new Request(`http://test/api/export/${dataset}`), { params: Promise.resolve({ dataset }) });
+
+    await setUser(null);
+    expect((await call('trades')).status).toBe(401);
+    expect((await call('everything')).status).toBe(404);
+
+    await setUser('holdings@local');
+    const res = await call('trades');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+    expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename="tradevector-trades-\d{4}-\d{2}-\d{2}\.csv"$/);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // the BOM is in the bytes; TextDecoder would strip it
+    const body = new TextDecoder().decode(bytes);
+    const rows = body.split('\r\n').filter(Boolean);
+    expect(rows).toHaveLength(3); // header + two seeded fills
+    expect(rows[0]!.startsWith('trade_id,order_id,position_id,executed_at_ist')).toBe(true);
+    expect(rows.some((r) => r.includes(',RELIANCE,NSE,INE002A01018,') && r.includes(',1258.15,62907.50,'))).toBe(true);
+
+    for (const d of ['positions', 'ledger', 'journal'] as const) {
+      const r = await call(d);
+      expect(r.status).toBe(200);
+      const n = (await r.text()).split('\r\n').filter(Boolean).length;
+      expect(n).toBeGreaterThan(1);
+    }
+    await setUser(null);
   });
 
   it('intraday@local holds one MIS position, stale once the trading day has moved on', async () => {

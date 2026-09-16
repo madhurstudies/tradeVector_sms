@@ -7,7 +7,8 @@
 
 import { and, desc, eq } from 'drizzle-orm';
 
-import { db } from '@/lib/db';
+import { db, type Db } from '@/lib/db';
+import { clock } from '@/lib/time';
 import { chargeProfiles, type ChargeProfile } from '@/lib/db/schema';
 import { paise } from '@/lib/money';
 import { ZERODHA_DEFAULTS } from './defaults';
@@ -58,6 +59,67 @@ export async function getActiveRates(userId: string): Promise<ChargeRates> {
 
   if (!row) throw new Error(`No active charge profile for user ${userId}`);
   return ratesFromProfile(row);
+}
+
+/** The active profile row itself — for the editor's name and version. */
+export async function getActiveProfile(userId: string): Promise<ChargeProfile> {
+  const [row] = await db
+    .select()
+    .from(chargeProfiles)
+    .where(and(eq(chargeProfiles.userId, userId), eq(chargeProfiles.isActive, true)))
+    .orderBy(desc(chargeProfiles.version))
+    .limit(1);
+  if (!row) throw new Error(`No active charge profile for user ${userId}`);
+  return row;
+}
+
+/**
+ * Save an edit as a NEW version (Charter §4.3): the previous row is kept and
+ * deactivated, never changed, because every trade snapshots the version it
+ * used and a history that rewrites its rates rewrites its P&L.
+ */
+export async function createProfileVersion(userId: string, rates: Omit<ChargeRates, 'profileVersion'>, name: string, conn: Db = db): Promise<ChargeProfile> {
+  return conn.transaction(async (tx) => {
+    const [latest] = await tx
+      .select({ version: chargeProfiles.version })
+      .from(chargeProfiles)
+      .where(eq(chargeProfiles.userId, userId))
+      .orderBy(desc(chargeProfiles.version))
+      .limit(1)
+      .for('update');
+    const version = (latest?.version ?? 0) + 1;
+
+    await tx.update(chargeProfiles).set({ isActive: false }).where(and(eq(chargeProfiles.userId, userId), eq(chargeProfiles.isActive, true)));
+
+    const [row] = await tx
+      .insert(chargeProfiles)
+      .values({
+        userId,
+        version,
+        isActive: true,
+        name,
+        brokerageDelBps: String(rates.brokerageDelBps),
+        brokerageIntraBps: String(rates.brokerageIntraBps),
+        brokerageIntraCapPaise: rates.brokerageIntraCapPaise,
+        sttDeliveryBps: String(rates.sttDeliveryBps),
+        sttIntradaySellBps: String(rates.sttIntradaySellBps),
+        exchTxnNseBps: String(rates.exchTxnNseBps),
+        exchTxnBseBps: String(rates.exchTxnBseBps),
+        ipftNseBps: String(rates.ipftNseBps),
+        sebiFeeBps: String(rates.sebiFeeBps),
+        stampDelBuyBps: String(rates.stampDelBuyBps),
+        stampIntraBuyBps: String(rates.stampIntraBuyBps),
+        gstPct: String(rates.gstPct),
+        dpChargePaise: rates.dpChargePaise,
+        dpGstApplies: rates.dpGstApplies,
+        dpEnabled: rates.dpEnabled,
+        slippageBps: String(rates.slippageBps),
+        createdAt: clock.now(),
+      })
+      .returning();
+    if (!row) throw new Error('Charge profile insert returned no row');
+    return row;
+  });
 }
 
 export { ZERODHA_DEFAULTS };

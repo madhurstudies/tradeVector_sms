@@ -5,8 +5,9 @@ import { Badge, Card, EmptyState, Stat } from '@/components/ui/primitives';
 import { requireUser } from '@/lib/auth/session';
 import { getAccountSummary, getRecentLedger } from '@/lib/db/queries/account';
 import { getMarketClock } from '@/lib/market';
-import { ZERO, formatPaise, formatSignedPaise, fromDb, type Paise } from '@/lib/money';
+import { formatPaise, formatSignedPaise, fromDb, type Paise } from '@/lib/money';
 import { formatIST, istParts } from '@/lib/time';
+import { headline } from '@/lib/trading/headline';
 import { getOpenPositionsView, type OpenPositionsView } from '@/lib/trading/open-positions';
 
 export const metadata: Metadata = { title: 'Dashboard' };
@@ -28,6 +29,7 @@ export default async function DashboardPage() {
   const now = marketClock.now();
   const hasFunds = summary.cashPaise > 0;
   const hasTrades = summary.tradeCount > 0;
+  const five = headline(summary);
 
   return (
     <div className="flex flex-col gap-5">
@@ -41,23 +43,14 @@ export default async function DashboardPage() {
         <Badge tone="neutral">Trading day {marketClock.tradingDayIST()}</Badge>
       </div>
 
-      {/* ── Headline numbers (Sprint §4, Week 4 Thursday: five numbers, no charts) ── */}
-      <Card title="Account">
+      {/* ── The five numbers (Sprint §4, Week 4 Thursday): one page, no charts ── */}
+      <Card title="The five numbers" action={<span className="tnum text-[11px] text-muted">cash {formatPaise(summary.cashPaise)} · {summary.openPositions} MIS · {summary.openHoldings} CNC open</span>}>
         <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-5">
-          <Stat label="Available cash" value={formatPaise(summary.cashPaise)} />
-          <Stat
-            label="Net realised P&L"
-            value={formatSignedPaise(summary.realisedPnlPaise)}
-            tone={toneOf(summary.realisedPnlPaise)}
-            sub="after all charges"
-          />
-          <Stat
-            label="Charges paid"
-            value={formatPaise(summary.totalChargesPaise)}
-            sub={chargeShare(summary.realisedPnlPaise, summary.totalChargesPaise, hasTrades)}
-          />
-          <Stat label="Open positions" value={String(summary.openPositions)} sub="MIS" />
-          <Stat label="Holdings" value={String(summary.openHoldings)} sub="CNC" />
+          <Stat label="Total net P&L" value={formatSignedPaise(five.netPnlPaise)} tone={toneOf(five.netPnlPaise)} sub="closed positions, after every charge" />
+          <Stat label="Total charges paid" value={formatPaise(five.chargesPaise)} sub="brokerage, taxes, fees, DP" />
+          <Stat label="Charges as % of gross" value={five.chargesPctOfGross === null ? '—' : `${five.chargesPctOfGross.toFixed(1)}%`} tone={five.chargesPctOfGross !== null && five.chargesPctOfGross >= 100 ? 'loss' : 'neutral'} sub={five.chargesCaption} />
+          <Stat label="Win rate" value={five.winRatePct === null ? '—' : `${five.winRatePct.toFixed(0)}%`} sub={five.winCaption} />
+          <Stat label="Trades" value={String(five.tradeCount)} sub="fills, buys and sells" />
         </div>
       </Card>
 
@@ -202,17 +195,6 @@ function toneOf(p: Paise): 'neutral' | 'profit' | 'loss' {
   if (p > 0) return 'profit';
   if (p < 0) return 'loss';
   return 'neutral';
-}
-
-/**
- * Charges as a share of gross P&L — the number this whole project exists to
- * surface. Undefined until there is a gross figure to divide into.
- */
-function chargeShare(netPnl: Paise, charges: Paise, hasTrades: boolean): string {
-  if (charges === ZERO) return hasTrades ? 'on closed positions; open ones count when they close' : 'no trades yet';
-  const gross = netPnl + charges;
-  if (gross <= 0) return 'gross P&L not positive';
-  return `${((charges / gross) * 100).toFixed(1)}% of gross P&L`;
 }
 
 function greeting(now: Date): string {

@@ -163,6 +163,15 @@ describe('the trade-window mockup (Charter §13): 50 × ₹1,257.50 CNC buy', ()
   });
 });
 
+describe('the settings page reference round trip', () => {
+  it('is the charter’s ₹82.72 with the defaults', async () => {
+    const { REFERENCE_ENTRY, REFERENCE_EXIT, REFERENCE_TOTAL_PAISE } = await import('../reference-round-trip');
+    const rt = roundTrip(REFERENCE_ENTRY, REFERENCE_EXIT, R);
+    expect(rt.totalChargesPaise).toBe(REFERENCE_TOTAL_PAISE);
+    expect(rt.netPnlPaise).toBe(91_728);
+  });
+});
+
 describe('profile version', () => {
   it('is stamped on every breakdown so a trade records which rates it used', () => {
     expect(calculateCharges(leg(), { ...R, profileVersion: 7 }).profileVersion).toBe(7);

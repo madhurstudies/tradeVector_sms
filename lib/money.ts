@@ -214,6 +214,15 @@ export function formatPaise(p: Paise): string {
 }
 
 /** "1,234.56" — no symbol, for table cells where the column header says ₹. */
+/** Rupees with two decimals and no grouping — what a spreadsheet parses as a number. */
+export function toRupeeString(p: Paise): string {
+  const negative = p < 0;
+  const mag = Math.abs(p);
+  const whole = Math.floor(mag / 100);
+  const frac = mag % 100;
+  return `${negative ? '-' : ''}${whole}.${String(frac).padStart(2, '0')}`;
+}
+
 export function formatPaiseBare(p: Paise): string {
   return (p / 100).toLocaleString('en-IN', {
     minimumFractionDigits: 2,

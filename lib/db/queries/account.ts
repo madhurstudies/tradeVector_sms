@@ -7,7 +7,7 @@
  * history grows.
  */
 
-import { and, count, desc, eq, sum } from 'drizzle-orm';
+import { and, count, desc, eq, sql, sum } from 'drizzle-orm';
 
 import { db } from '@/lib/db';
 import { ledgerEntries, positions, trades } from '@/lib/db/schema';
@@ -28,8 +28,14 @@ export interface AccountSummary {
   cashPaise: Paise;
   openPositions: number;
   openHoldings: number;
+  /** Net of charges, over closed positions. */
   realisedPnlPaise: Paise;
+  /** Before charges, over closed positions. */
+  grossPnlPaise: Paise;
   totalChargesPaise: Paise;
+  closedCount: number;
+  /** Closed positions that ended with net P&L > 0. */
+  winCount: number;
   tradeCount: number;
 }
 
@@ -53,7 +59,10 @@ export async function getAccountSummary(userId: string): Promise<AccountSummary>
     db
       .select({
         realised: sum(positions.netPnlPaise),
+        gross: sum(positions.realisedPnlPaise),
         charges: sum(positions.totalChargesPaise),
+        closed: count(),
+        wins: sql<number>`count(*) filter (where ${positions.netPnlPaise} > 0)::int`,
       })
       .from(positions)
       .where(and(eq(positions.userId, userId), eq(positions.status, 'CLOSED'))),
@@ -72,7 +81,10 @@ export async function getAccountSummary(userId: string): Promise<AccountSummary>
     openPositions: mis,
     openHoldings: cnc,
     realisedPnlPaise: fromDb(closedAgg[0]?.realised ?? null),
+    grossPnlPaise: fromDb(closedAgg[0]?.gross ?? null),
     totalChargesPaise: fromDb(closedAgg[0]?.charges ?? null),
+    closedCount: closedAgg[0]?.closed ?? 0,
+    winCount: closedAgg[0]?.wins ?? 0,
     tradeCount: tradeAgg[0]?.n ?? 0,
   };
 }

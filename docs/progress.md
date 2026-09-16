@@ -6,7 +6,7 @@ same commit as the work; a row that is not here did not happen.
 
 Legend: ✅ built and verified · 🔶 partial · ⬜ not started · ⏭ deferred (month 2+)
 
-Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–3 complete: the trading loop works end to end
+Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–4 complete; buffer items (first real trade, `pg_dump`) are yours
 
 ---
 
@@ -24,12 +24,12 @@ Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–3 complete: the
 | 8 | Manual close → realised P&L net of charges | ✅ | `lib/trading/place-order.ts`, Sell/Close on the position rows | Sell/Close opens the trade window on SELL with the product and quantity prefilled and the **exit-side journal** (exit reason required, feeling now, mistakes, lesson). A full close writes the exit journal, completes the entry journal (`emotion_post`, `mistakes`, `lesson`), closes the position with `r_multiple`, `trade_style`, `holding_period_sec`, and P&L allocated from the position's own trades so the ledger reconciles to the paisa. DP once per scrip per day. `orders.test.ts` (week-3 gate, partial exit, journal), `trade-action.test.ts` |
 | 9 | Funds: add / withdraw + ledger | ✅ | `lib/db/queries/funds.ts`, `app/(app)/funds/` | `withdraw()` with `FOR UPDATE`, no overdraft, signed ledger row; page with both forms and the append-only ledger. 4 + 1 integration tests; scenario `funds-add-withdraw` ready |
 | 10 | Journal capture at entry | ✅ | `lib/trading/order-input.ts`, trade window | Thesis (≥ 10 chars) blocks BUY/SELL; setup tag, conviction 1–5, feeling, planned SL + target (geometry checked against the price, Risk:Reward live); `locked_at` set at placement; `planned_sl`, `planned_target`, `risk_per_share` on the position for R-multiples. Kept even on REJECTED attempts |
-| 11 | Trade history table | ⬜ | — | Week 4 Mon |
-| 12 | CSV export | ⬜ | — | Week 4 Tue |
-| 13 | Settings → charge profile + DP toggle | 🔶 | `lib/charges/profile.ts` | Profile resolution done; a profile edit flows to the engine (tested). Editor UI is Week 4 Wed |
+| 11 | Trade history table | ✅ | `app/(app)/orders/`, `lib/trading/history-filters.ts`, `lib/db/queries/orders.ts` | Filters by IST day range, symbol, product, side, status (URL params; malformed values are dropped, never an error); per-row expandable charge breakdown as snapshotted at the fill (reference LTP, slip, every line, profile version, quote/executed times) plus the journal incl. exit-side fields; header totals turnover and charges as % of turnover. 6 unit + 1 integration test; scenario `history-filters-breakdown` |
+| 12 | CSV export | ✅ | `lib/export/`, `app/api/export/[dataset]/route.ts`, `app/(app)/export/` | `trades.csv`, `positions.csv`, `ledger.csv`, `journal.csv` — RFC 4180, CRLF, UTF-8 BOM, money as `1258.15`, IST timestamps in `*_ist` columns, formula-injection neutralised; session-gated route (401 without a session, never a redirect). 10 unit + 1 route-level integration test; scenario `export-csv` |
+| 13 | Settings → charge profile + DP toggle | ✅ | `app/(app)/settings/charges/`, `lib/charges/profile-input.ts`, `createProfileVersion()` | Rates typed as the percentages the broker publishes, converted to bps by decimal shift (exact: 0.00297% → 0.297 bps); DP amount/GST/enabled, slippage; every save is a NEW profile version and the old one is deactivated, so earlier fills keep the version they snapshotted (tested end to end: v1 fill, edit, v2 fill, v1 row untouched). The page recomputes the charter's ₹82.72 reference round trip with the active profile. 7 unit + 2 integration tests; scenario `settings-charge-profile` |
 | 14 | Dark / light theme | ✅ | `components/theme-toggle.tsx` | light / dark / system, no flash |
-| 15 | Responsive to 380 px | 🔶 | app shell | Bottom tab bar + single column exist; the Week 4 Sat pass is still owed |
-| 16 | PWA installable | 🔶 | `app/manifest.ts`, icons | Manifest + icons done; service worker is Week 4 Sun |
+| 15 | Responsive to 380 px | 🔶 | app shell, `components/trade/trade-window.tsx` | Bottom tab bar (7 tabs), watchlist rows wrap, trade window is a bottom sheet under `md`, every table scrolls horizontally with a min width. **Not verified in a real phone browser** — no browser in this environment; do the 380 px / split-screen pass by hand |
+| 16 | PWA installable | ✅ | `app/manifest.ts`, `public/sw.js`, `components/pwa/register-sw.tsx`, `app/offline/` | Service worker registered in production builds only: hashed static assets cache-first, navigations network-first with `/offline` as the fallback, `/api` `/dev` and non-GET never cached. Loading skeleton, in-shell error boundary, not-found. `service-worker.test.ts` parses the worker and pins its routing rules. **Install prompt not exercised on a device** |
 | 17 | Deployed on Vercel + Neon | ✅ | `tradevector-rosy.vercel.app` | Singapore ↔ Singapore, 10 ms warm; `/api/health` ok |
 
 **Not in the sprint scope, built because the plan's foundations needed it:**
@@ -93,12 +93,14 @@ Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–3 complete: the
 
 | Day | Task | Status |
 |---|---|---|
-| Mon 5 | Trade history table | ⬜ |
-| Tue 6 | CSV export | ⬜ |
-| Wed 7 | Settings → charge profile editor, DP toggle, slippage | ⬜ |
-| Thu 8 | Five headline numbers | 🔶 — dashboard already shows cash, net P&L, charges, positions, holdings against an empty ledger |
-| Sat 10 | Responsive pass | ⬜ |
-| Sun 11 | PWA service worker, empty/error/loading states | 🔶 — manifest + icons + empty states done |
+| Mon 5 | Trade history table | ✅ Done Wed 16 Sep. `/orders` is the history: filters + expandable breakdown + journal per row |
+| Tue 6 | CSV export | ✅ Done Wed 16. Four files, tested to the byte; `/export` page |
+| Wed 7 | Settings → charge profile editor, DP toggle, slippage | ✅ Done Wed 16. Versioned saves; `/settings` (account, theme) and `/settings/charges` |
+| Thu 8 | Five headline numbers | ✅ Done Wed 16. Dashboard: total net P&L, total charges, charges as % of gross (with plain-English captions incl. "charges ate the whole profit"), win rate, trade count — `lib/trading/headline.ts`, 6 unit tests + the account summary asserted after a real round trip |
+| Sat 10 | Responsive pass | 🔶 Layout rules are in place (wrapping rows, scrolling tables, bottom sheet); the by-hand check at 380 px and split-screen is yours |
+| Sun 11 | PWA service worker, empty/error/loading states | ✅ Done Wed 16. `public/sw.js` + `/offline`; `loading.tsx`, in-shell `error.tsx`, `not-found.tsx`; empty states on every list |
+
+**Week 4 gate — history, export, theme, mobile, deployed:** ✅ met Wed 16 Sep except the on-device mobile check.
 
 ### Buffer · Launch
 
@@ -119,12 +121,12 @@ Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–3 complete: the
 - [x] I am required to write a thesis before the order goes through (button disabled; schema rejects < 10 chars; `order-input.test.ts`)
 - [x] The position appears in holdings or positions (`/holdings`, `/positions`, dashboard cards; `positions.test.ts`)
 - [x] I can close it and the net P&L is correct to the paisa, DP included (Sell/Close on the row; `orders.test.ts` asserts closing cash − opening cash = net P&L; DP ₹15.34 once per scrip per day)
-- [ ] The trade appears in history with a full charge breakdown
-- [ ] I can export a CSV that opens cleanly in Google Sheets
+- [x] The trade appears in history with a full charge breakdown (`/orders`, expandable per row; `positions.test.ts` history case)
+- [x] I can export a CSV that opens cleanly in Google Sheets (`/export`; BOM + CRLF + RFC 4180, tested to the byte — **open one in Sheets once to confirm**)
 - [x] `npm run verify` passes
 - [ ] A `pg_dump` backup has run at least once
 
-**9 of 12.** Weeks 1–3 done by sprint day 3. Left: trade history with charge breakdown, CSV export, a `pg_dump` run (week 4 + buffer).
+**11 of 12.** Weeks 1–4 done by sprint day 3. Left: one `pg_dump` run (`npm run db:snapshot` against production — needs the production URL, which only you should hold).
 
 ---
 
@@ -168,9 +170,9 @@ contract note with several small trades (`docs/reference-materials.md` §1).
 
 | Suite | Count | Runs | Time |
 |---|---|---|---|
-| Unit (`npm run test:unit`) | 269 | offline, every `verify`, CI | ~4 s |
-| Integration (`npm run test:integration`) | 57 | against the Neon `test` branch, `verify:full` | ~4.5 min (network; a full reseed is ~40 s there) |
-| **Total** | **326** | | |
+| Unit (`npm run test:unit`) | 302 | offline, every `verify`, CI | ~5 s |
+| Integration (`npm run test:integration`) | 61 | against the Neon `test` branch, `verify:full` | ~5 min (network; a full reseed is ~40 s there) |
+| **Total** | **363** | | |
 
 | Area | Unit | Integration |
 |---|---|---|
@@ -185,6 +187,7 @@ contract note with several small trades (`docs/reference-materials.md` §1).
 | Instruments, quotes, watchlist, holidays | 34 | 7 |
 | Trading: fill, order input, preview, mark, trade window render | 42 | — |
 | Trading: `placeMarketOrder`, `placeOrderAction`, seeded positions view | — | 17 |
+| History filters, CSV writer + datasets, profile form, headline numbers, service worker | 32 | 3 (history, export route, profile action) |
 | Trading edge cases (`orders-edge.test.ts`): racing orders on the cash lock, session boundaries to the second, holiday, 30-min quote boundary, zero price, delisted/BSE-X refusals, BSE charges, 1-paisa tick, DP across NSE/BSE twins and across days, add-after-partial-exit allocation, negative R | — | 11 |
 | Provider fixture | 5 | — |
 

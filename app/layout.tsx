@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 
+import { RegisterServiceWorker } from '@/components/pwa/register-sw';
 import { ThemeProvider } from '@/components/theme-provider';
 import './globals.css';
 
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           {children}
         </ThemeProvider>
+        <RegisterServiceWorker />
       </body>
     </html>
   );

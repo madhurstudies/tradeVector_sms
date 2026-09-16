@@ -28,7 +28,10 @@ export type Feature =
   | 'watchlist'
   | 'orders'
   | 'charges'
-  | 'positions';
+  | 'positions'
+  | 'history'
+  | 'export'
+  | 'settings';
 
 export const FEATURE_LABELS: Record<Feature, string> = {
   auth: 'Auth',
@@ -39,6 +42,9 @@ export const FEATURE_LABELS: Record<Feature, string> = {
   orders: 'Orders',
   charges: 'Charges',
   positions: 'Positions',
+  history: 'Trade history',
+  export: 'Export',
+  settings: 'Settings',
 };
 
 export interface SeedContext {
@@ -406,6 +412,70 @@ export const SCENARIOS: readonly Scenario[] = [
     route: '/watchlist',
     setup: { user: 'funded@local', time: 'afterClose' },
     expect: ['Preview and break-even still compute', 'BUY is disabled with "Market closed — orders 09:15–15:30 IST" under Available', 'No order row is written (Orders page unchanged)'],
+  },
+
+  // ── Week 4: record & ship ────────────────────────────────────────────────
+  {
+    id: 'history-filters-breakdown',
+    title: 'Trade history — filters and the per-row breakdown',
+    feature: 'history',
+    week: 4,
+    focus: true,
+    status: 'ready',
+    description: 'holdings@local · two seeded fills on 15 Sep · filter by day, symbol, product, side, status; open a row',
+    route: '/orders?from=2026-09-15&to=2026-09-15',
+    setup: { user: 'holdings@local', time: 'midSession' },
+    expect: [
+      'Two rows (TCS, RELIANCE) with the header line "2 fills · turnover ₹1,04,128.50 · charges ₹…"',
+      'Filter symbol RELIANCE → one row; product MIS → "Nothing matches" with a Clear link; from 2026-09-16 → nothing',
+      'Open "Charge breakdown & journal" on RELIANCE: reference LTP ₹1,257.50, fill ₹1,258.15 (+₹0.65 slip + tick), STT ₹63.00, Exchange txn + IPFT ₹1.93, stamp ₹9.00, total ₹74.35, profile v1; journal thesis, conviction 3/5, SL/target',
+    ],
+  },
+  {
+    id: 'export-csv',
+    title: 'Export — four CSVs that open in Sheets',
+    feature: 'export',
+    week: 4,
+    status: 'ready',
+    description: 'holdings@local · trades / positions / ledger / journal',
+    route: '/export',
+    setup: { user: 'holdings@local', time: 'midSession' },
+    expect: [
+      'Row counts: trades 2, positions 2, ledger 5, journal 2',
+      'Download trades.csv: opens in Sheets with no import wizard; money columns are numbers (1258.15), times read "2026-09-15 12:30:00" in the *_ist columns',
+      'Every charge line is its own column; net_cash is negative on buys',
+    ],
+  },
+  {
+    id: 'settings-charge-profile',
+    title: 'Settings — charge profile versions',
+    feature: 'settings',
+    week: 4,
+    focus: true,
+    status: 'ready',
+    description: 'funded@local · edit rates as percentages, DP toggle, slippage · reference round trip recomputes',
+    route: '/settings/charges',
+    setup: { user: 'funded@local', time: 'midSession', quotes: { RELIANCE: 125_750 } },
+    expect: [
+      'Header reads "v1 · Zerodha defaults"; the reference round trip shows ₹82.72 "equal to Zerodha\'s calculator to the paisa"',
+      'Set delivery brokerage to 0.2 and untick "Charge DP at all", save → "Saved as version 2"; header v2; the round trip line now shows a different figure vs ₹82.72',
+      'Watchlist → B on RELIANCE: the preview shows brokerage on a CNC buy and (on SELL) no DP line amount',
+      '"Reset to Zerodha defaults" makes v3, not an edit of v1; Orders → old fills still say "profile v1"',
+    ],
+  },
+  {
+    id: 'dashboard-five-numbers',
+    title: 'Dashboard — the five numbers after a round trip',
+    feature: 'dashboard',
+    week: 4,
+    status: 'ready',
+    description: 'holdings@local · RELIANCE at ₹1,300 · sell the holding, then look at the dashboard',
+    route: '/holdings',
+    setup: { user: 'holdings@local', time: 'midSession', quotes: { RELIANCE: 130_000 } },
+    expect: [
+      'Before: Total net P&L ₹0.00, charges ₹0.00 "on closed positions; open ones count when they close", win rate —, trades 2',
+      'Sell 50 RELIANCE from the row, then Dashboard: net +₹1,902.89, charges ₹157.11, "7.6% of gross P&L" (₹157.11 of ₹2,060.00), win rate 100% "1 of 1", trades 3',
+    ],
   },
 ];
 

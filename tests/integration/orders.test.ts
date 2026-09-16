@@ -205,6 +205,20 @@ describe.skipIf(!HAS_TEST_DB)('placeMarketOrder', () => {
 
     // The ledger identity: cash moved by exactly the net P&L.
     expect(await getCashBalance(funded)).toBe(50_000_000 + expectedNet);
+
+    // And the dashboard's five numbers read straight off the closed position.
+    const { getAccountSummary } = await import('@/lib/db/queries/account');
+    expect(await getAccountSummary(funded)).toMatchObject({
+      cashPaise: 50_000_000 + expectedNet,
+      closedCount: 1,
+      winCount: 1,
+      grossPnlPaise: 202_750,
+      totalChargesPaise: charges,
+      realisedPnlPaise: expectedNet,
+      tradeCount: 3,
+      openHoldings: 0,
+      openPositions: 0,
+    });
   });
 
   it('a partial exit leaves the position open with the rest', async () => {

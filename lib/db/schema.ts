@@ -530,3 +530,4 @@ export type Position = typeof positions.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type Trade = typeof trades.$inferSelect;
 export type ChargeBreakdown = typeof chargeBreakdowns.$inferSelect;
+export type JournalEntry = typeof journalEntries.$inferSelect;

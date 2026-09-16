@@ -93,6 +93,28 @@ describe.skipIf(!HAS_TEST_DB)('placeOrderAction', () => {
     expect(r.errors?.quantity).toBe('You hold 50 RELIANCE (CNC); cannot sell 60');
   });
 
+  it('saveChargeProfileAction validates the form and saves a new version the next fill uses', async () => {
+    const { saveChargeProfileAction } = await import('@/app/(app)/settings/charges/actions');
+    const { inputValuesFromRates } = await import('@/lib/charges/profile-input');
+    const { ZERODHA_DEFAULTS } = await import('@/lib/charges/defaults');
+    const { getActiveRates } = await import('@/lib/charges/profile');
+    const { EMPTY_FORM_STATE } = await import('@/lib/auth/form-state');
+
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(inputValuesFromRates(ZERODHA_DEFAULTS, 'Edited'))) if (v !== '') fd.set(k, v);
+    fd.set('slippagePct', '0.1'); // 10 bps
+    fd.set('sttDeliveryPct', 'lots');
+    const bad = await saveChargeProfileAction(EMPTY_FORM_STATE, fd);
+    expect(bad.ok).toBe(false);
+    expect(bad.errors?.sttDeliveryPct).toMatch(/percentage/);
+    expect((await getActiveRates(session.userId)).profileVersion).toBe(1);
+
+    fd.set('sttDeliveryPct', '0.1');
+    const good = await saveChargeProfileAction(EMPTY_FORM_STATE, fd);
+    expect(good).toMatchObject({ ok: true, message: expect.stringMatching(/version 2/) });
+    expect(await getActiveRates(session.userId)).toMatchObject({ profileVersion: 2, slippageBps: 10 });
+  });
+
   it('sells the position and reports the net P&L after every charge', async () => {
     const { placeOrderAction } = await import('@/app/(app)/trade/actions');
     const { EMPTY_FORM_STATE } = await import('@/lib/auth/form-state');
@@ -101,7 +123,8 @@ describe.skipIf(!HAS_TEST_DB)('placeOrderAction', () => {
     const r = await placeOrderAction(EMPTY_FORM_STATE, form({ side: 'SELL', quantity: '50', plannedSl: '', plannedTarget: '', thesis: 'Thesis invalidated, closing flat' }));
     expect(r.ok).toBe(true);
     // Gross (1,256.85 − 1,258.15) × 50 = −₹65.00; entry charges ₹74.35; exit charges on ₹62,842.50 incl. DP ₹15.34
-    expect(r.message).toMatch(/^Sold 50 RELIANCE @ ₹1,256.85 \(CNC\)\. Charges ₹[\d,.]+\. Cash ₹[\d,.]+\. Position closed — net P&L -₹[\d,.]+ after all charges\.$/);
+    // Profile v2 (10 bps slippage) from the previous test: ₹1,257.50 − 125.75 → 1,256.24 → down to the tick → ₹1,256.20
+    expect(r.message).toMatch(/^Sold 50 RELIANCE @ ₹1,256.20 \(CNC\)\. Charges ₹[\d,.]+\. Cash ₹[\d,.]+\. Position closed — net P&L -₹[\d,.]+ after all charges\.$/);
     const net = Number(/net P&L -₹([\d,.]+)/.exec(r.message!)![1]!.replace(/,/g, '')) * 100;
     expect(Math.round(net)).toBe(50_000_000 - (await getCashBalance(session.userId)));
   });
