@@ -49,6 +49,10 @@ if (!env.isProduction) globalThis.__tvSql = sql;
 export const db = drizzle(sql, { schema, casing: 'snake_case' });
 export { sql };
 export type Db = typeof db;
+/** A transaction handle; what `db.transaction` gives its callback. */
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+/** For query functions that run either standalone or inside a caller's transaction. */
+export type DbOrTx = Db | Tx;
 
 /** Close the pool. For job scripts and test teardown only. */
 export async function closeDb(): Promise<void> {

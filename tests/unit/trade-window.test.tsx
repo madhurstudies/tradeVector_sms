@@ -1,0 +1,101 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+
+import { TradeWindow, type TradeWindowProps } from '@/components/trade/trade-window';
+import { ZERODHA_DEFAULTS } from '@/lib/charges/defaults';
+import { paise, rupeesToPaise } from '@/lib/money';
+
+/**
+ * The window rendered once, server-side, with the Charter §13 mockup's
+ * inputs. No browser: this checks that the numbers on screen are the
+ * engine's numbers, and that the BUY button starts disabled.
+ */
+const NOW = new Date('2026-09-16T12:30:00+05:30');
+
+function props(over: Partial<TradeWindowProps> = {}): TradeWindowProps {
+  return {
+    instrument: { id: 1, symbol: 'RELIANCE', exchange: 'NSE', companyName: 'Reliance Industries Ltd', cnc: true, mis: true, reason: null },
+    quote: {
+      symbol: 'RELIANCE',
+      exchange: 'NSE',
+      ltpPaise: paise(125_750),
+      prevClosePaise: paise(125_225),
+      dayOpenPaise: null,
+      dayHighPaise: null,
+      dayLowPaise: null,
+      volume: null,
+      quoteTime: new Date(NOW.getTime() - 15 * 60 * 1000),
+      source: 'fixture',
+    },
+    rates: ZERODHA_DEFAULTS,
+    cashPaise: rupeesToPaise(1_20_450),
+    held: { CNC: 0, MIS: 0 },
+    dpAlreadyChargedToday: false,
+    acceptsOrders: true,
+    sessionLabel: 'Market open',
+    now: NOW,
+    initialSide: 'BUY',
+    action: async () => ({ ok: true }),
+    onClose: () => {},
+    ...over,
+  };
+}
+
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ');
+
+describe('TradeWindow (Charter §13)', () => {
+  it('shows the delayed quote with its source time and age', () => {
+    const t = text(renderToStaticMarkup(<TradeWindow {...props()} />));
+    expect(t).toContain('₹1,257.50');
+    expect(t).toContain('DELAYED');
+    expect(t).toContain('quoted 12:15:00 IST · 15 min ago');
+    expect(t).toContain('+₹5.25 (+0.42%)'); // vs prev close 1,252.25
+  });
+
+  it('starts at qty 1 with the engine’s numbers, and BUY disabled until there is a thesis', () => {
+    const html = renderToStaticMarkup(<TradeWindow {...props()} />);
+    const t = text(html);
+    expect(t).toContain('Fill price (LTP + 5 bps, on the tick)');
+    expect(t).toContain('₹1,258.15');
+    expect(t).toContain('TOTAL DEBIT');
+    expect(t).toContain('Break-even price');
+    expect(t).toMatch(/Thesis needs 10 characters/);
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
+    // Charges are expanded by default the first time.
+    expect(t).toContain('Brokerage');
+    expect(t).toContain('Exchange txn + IPFT');
+    expect(t).toContain('Stamp duty');
+  });
+
+  it('disables BUY outside 09:15–15:30 with the reason, while still previewing', () => {
+    const t = text(renderToStaticMarkup(<TradeWindow {...props({ acceptsOrders: false, sessionLabel: 'Market closed' })} />));
+    expect(t).toContain('Market closed — orders 09:15–15:30 IST');
+    expect(t).toContain('Break-even price');
+  });
+
+  it('on the sell side shows what you hold and the DP line', () => {
+    const t = text(renderToStaticMarkup(<TradeWindow {...props({ initialSide: 'SELL', held: { CNC: 50, MIS: 0 } })} />));
+    expect(t).toContain('you hold 50 (CNC)');
+    expect(t).toContain('DP charge (per scrip per day)');
+    expect(t).toContain('₹15.34');
+    expect(t).toContain('NET CREDIT');
+    expect(t).toContain('₹1,256.85'); // sell fill, rounded down
+  });
+
+  it('says a sell already charged DP today carries none', () => {
+    const t = text(renderToStaticMarkup(<TradeWindow {...props({ initialSide: 'SELL', held: { CNC: 50, MIS: 0 }, dpAlreadyChargedToday: true })} />));
+    expect(t).toContain('DP charge (already paid today)');
+    expect(t).not.toContain('₹15.34');
+  });
+
+  it('greys MIS out on a trade-for-trade scrip with the broker’s reason', () => {
+    const html = renderToStaticMarkup(<TradeWindow {...props({ instrument: { id: 2, symbol: 'XYZ', exchange: 'NSE', companyName: 'X', cnc: true, mis: false, reason: 'BE series is trade-for-trade: delivery only' } })} />);
+    expect(html).toMatch(/aria-checked="false"[^>]*disabled[^>]*title="BE series is trade-for-trade: delivery only"|title="BE series is trade-for-trade: delivery only"[^>]*disabled/);
+  });
+
+  it('with no quote, says so and cannot submit', () => {
+    const html = renderToStaticMarkup(<TradeWindow {...props({ quote: null })} />);
+    expect(text(html)).toContain('No price available for RELIANCE');
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
+  });
+});

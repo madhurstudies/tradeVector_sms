@@ -269,6 +269,22 @@ describe('break-even price', () => {
     const at = roundTrip(entry, { ...entry, side: 'BUY', pricePaise: be }, R);
     expect(at.netPnlPaise).toBeGreaterThanOrEqual(0);
   });
+
+  it('lands on a 1-paisa tick for a sub-₹250 scrip when told to (decision 1)', () => {
+    const entry = leg({ side: 'BUY', product: 'CNC', pricePaise: paise(18_000) }); // 100 × ₹180
+    const be = breakEvenPrice(entry, R, paise(1));
+    const at = roundTrip(entry, { ...entry, side: 'SELL', pricePaise: be }, R);
+    expect(at.netPnlPaise).toBeGreaterThanOrEqual(0);
+    const below = roundTrip(entry, { ...entry, side: 'SELL', pricePaise: paise(be - 1) }, R);
+    expect(below.netPnlPaise).toBeLessThan(0);
+    // With the coarse tick the answer is the same or up to 4 paise higher, never lower.
+    expect(breakEvenPrice(entry, R)).toBeGreaterThanOrEqual(be);
+    expect(breakEvenPrice(entry, R) - be).toBeLessThan(5);
+  });
+
+  it('rejects a non-positive tick', () => {
+    expect(() => breakEvenPrice(leg({ side: 'BUY' }), R, paise(0))).toThrow(RangeError);
+  });
 });
 
 describe('helpers', () => {

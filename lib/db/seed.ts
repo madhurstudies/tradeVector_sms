@@ -10,15 +10,17 @@
  * step so the CLI can print a clear message before touching anything.
  */
 
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 
 import { hashPassword } from '@/lib/auth/password';
 import { db } from '@/lib/db';
 import { deposit } from '@/lib/db/queries/funds';
 import { createUser } from '@/lib/db/queries/users';
 import {
+  chargeBreakdowns,
   chargeProfiles,
   instruments,
+  trades,
   users,
   watchlistItems,
   watchlists,
@@ -35,8 +37,15 @@ export interface SeedReport {
   users: Array<{ email: string; note: string }>;
 }
 
-/** Delete every seeded row. Cascades handle the children. */
+/**
+ * Delete every seeded row. Cascades handle the children, except the one
+ * table that deliberately has none: `charge_breakdowns` → `trades`, so a
+ * seed user who has traded is cleared snapshot-first.
+ */
 export async function wipeSeedData(): Promise<void> {
+  const seedUsers = db.select({ id: users.id }).from(users).where(eq(users.isSeedData, true));
+  const seedTrades = db.select({ id: trades.id }).from(trades).where(inArray(trades.userId, seedUsers));
+  await db.delete(chargeBreakdowns).where(inArray(chargeBreakdowns.tradeId, seedTrades));
   await db.delete(users).where(eq(users.isSeedData, true));
   await db.delete(instruments).where(eq(instruments.isSeedData, true));
   await db.delete(chargeProfiles).where(eq(chargeProfiles.isSeedData, true));

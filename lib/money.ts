@@ -170,6 +170,16 @@ export function divCeil(amount: Paise, divisor: number): Paise {
   return paise(rem > 0 ? quotient + 1 : quotient);
 }
 
+/** amount ÷ divisor to the nearest paisa, half away from zero — an average entry price. */
+export function divRound(amount: Paise, divisor: number): Paise {
+  if (!Number.isInteger(divisor) || divisor <= 0) {
+    throw new RangeError(`Divisor must be a positive integer, received ${divisor}`);
+  }
+  const rem = amount % divisor;
+  const quotient = (amount - rem) / divisor;
+  return paise(Math.abs(rem) * 2 >= divisor ? quotient + Math.sign(rem) : quotient);
+}
+
 /** `part` as basis points of `whole`, as a plain number. Display only — this is a ratio, not money. */
 export function ratioBps(part: Paise, whole: Paise): number {
   if (whole === 0) throw new RangeError('Cannot express a ratio of zero turnover');

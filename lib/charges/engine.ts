@@ -171,8 +171,11 @@ export function roundTrip(entry: TradeLeg, exit: TradeLeg, rates: ChargeRates): 
  * converges in two or three iterations. The result is rounded to the tick in
  * the direction that guarantees non-negative net P&L, then verified.
  */
-export function breakEvenPrice(entry: TradeLeg, rates: ChargeRates): Paise {
+export function breakEvenPrice(entry: TradeLeg, rates: ChargeRates, tickPaise: Paise = TICK_PAISE): Paise {
   validate(entry);
+  if (!Number.isInteger(tickPaise) || tickPaise <= 0) {
+    throw new RangeError(`tickPaise must be a positive integer, got ${tickPaise}`);
+  }
   const long = entry.side === 'BUY';
   const exitSide: Side = long ? 'SELL' : 'BUY';
   const entryCharges = calculateCharges(entry, rates).totalPaise;
@@ -188,11 +191,11 @@ export function breakEvenPrice(entry: TradeLeg, rates: ChargeRates): Paise {
   }
 
   // Onto the tick, in the safe direction, and prove it.
-  let tick = roundToUnit(price, TICK_PAISE, long ? 'up' : 'down');
+  let tick = roundToUnit(price, tickPaise, long ? 'up' : 'down');
   for (let i = 0; i < 4; i++) {
     const exit: TradeLeg = { ...entry, side: exitSide, pricePaise: tick, dpAlreadyChargedToday: false };
     if (roundTrip(entry, exit, rates).netPnlPaise >= 0) return tick;
-    tick = long ? add(tick, TICK_PAISE) : sub(tick, TICK_PAISE);
+    tick = long ? add(tick, tickPaise) : sub(tick, tickPaise);
   }
   return tick;
 }

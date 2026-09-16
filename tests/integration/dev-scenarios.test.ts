@@ -77,15 +77,17 @@ describe.skipIf(!HAS_TEST_DB)('applyScenario', () => {
     expect(q.TCS?.ltpPaise).toBe(412_000);
     expect(Object.keys(q).length).toBeGreaterThanOrEqual(8);
 
-    // The registry's not-built order scenario pins RELIANCE — prove the merge
-    // logic without needing that scenario to be ready.
+    // The order scenarios pin RELIANCE — prove the merge logic has something to merge.
     const withQuote = SCENARIOS.find((s) => s.setup.quotes?.RELIANCE);
     expect(withQuote).toBeDefined();
   });
 
   it('refuses a not-built scenario and an unknown id', async () => {
     const { applyScenario } = await import('@/lib/dev/apply');
-    await expect(applyScenario('order-market-buy-cnc')).rejects.toThrow(/not built yet/);
+    const { SCENARIOS } = await import('@/lib/dev/scenarios');
+    // Every week-3 scenario is ready now; the guard is exercised whenever the registry has a placeholder.
+    const placeholder = SCENARIOS.find((s) => s.status === 'not-built');
+    if (placeholder) await expect(applyScenario(placeholder.id)).rejects.toThrow(/not built yet/);
     await expect(applyScenario('does-not-exist')).rejects.toThrow(/Unknown scenario/);
   });
 });

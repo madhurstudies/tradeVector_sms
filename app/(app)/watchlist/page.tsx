@@ -2,12 +2,18 @@ import type { Metadata } from 'next';
 
 import { AutoRefresh } from '@/components/auto-refresh';
 import { QuoteCell } from '@/components/quote-cell';
+import { TradeLauncher } from '@/components/trade/trade-launcher';
 import { Badge, Card, EmptyState } from '@/components/ui/primitives';
 import { WatchlistSearch } from '@/components/watchlist/search';
+import { placeOrderAction } from '@/app/(app)/trade/actions';
 import type { Exchange } from '@/lib/charges/types';
+import { instrumentsWithDpToday } from '@/lib/charges/dp';
+import { getActiveRates } from '@/lib/charges/profile';
 import { requireUser } from '@/lib/auth/session';
+import { getCashBalance } from '@/lib/db/queries/account';
+import { openQuantitiesByInstrument } from '@/lib/db/queries/positions';
 import { listWatchlistItems } from '@/lib/db/queries/watchlist';
-import { getMarketClock } from '@/lib/market';
+import { getMarketClock, sessionLabel } from '@/lib/market';
 import { getQuotesFor } from '@/lib/market/quotes';
 import { addToWatchlistAction, moveWatchlistItemAction, removeFromWatchlistAction, searchAction } from './actions';
 
@@ -15,9 +21,18 @@ export const metadata: Metadata = { title: 'Watchlist' };
 
 export default async function Page() {
   const user = await requireUser();
-  const [items, marketClock] = await Promise.all([listWatchlistItems(user.id), getMarketClock()]);
+  const [items, marketClock, rates, cash, held] = await Promise.all([
+    listWatchlistItems(user.id),
+    getMarketClock(),
+    getActiveRates(user.id),
+    getCashBalance(user.id),
+    openQuantitiesByInstrument(user.id),
+  ]);
   const now = marketClock.now();
   const live = marketClock.isLive(now);
+  const acceptsOrders = marketClock.acceptsOrders(now);
+  const session = sessionLabel(marketClock.session(now));
+  const dpToday = await instrumentsWithDpToday(user.id, marketClock.tradingDayIST());
 
   const quotes = await getQuotesFor(
     items.map((it) => ({ id: it.instrument.id, symbol: it.instrument.symbol, exchange: it.instrument.exchange as Exchange })),
@@ -48,6 +63,27 @@ export default async function Page() {
                 </div>
 
                 <QuoteCell quote={quotes.get(it.instrument.id) ?? null} now={now} />
+
+                <TradeLauncher
+                  instrument={{
+                    id: it.instrument.id,
+                    symbol: it.instrument.symbol,
+                    exchange: it.instrument.exchange as Exchange,
+                    companyName: it.instrument.companyName,
+                    cnc: it.tradeable.cnc,
+                    mis: it.tradeable.mis,
+                    reason: it.tradeable.reason,
+                  }}
+                  quote={quotes.get(it.instrument.id) ?? null}
+                  rates={rates}
+                  cashPaise={cash}
+                  held={held.get(it.instrument.id) ?? { CNC: 0, MIS: 0 }}
+                  dpAlreadyChargedToday={dpToday.has(it.instrument.id)}
+                  acceptsOrders={acceptsOrders}
+                  sessionLabel={session}
+                  now={now}
+                  action={placeOrderAction}
+                />
 
                 <div className="flex flex-col gap-1">
                   <form action={moveWatchlistItemAction} className="flex gap-1">

@@ -29,7 +29,7 @@ export default defineConfig({
         test: {
           ...shared,
           name: 'unit',
-          include: ['tests/unit/**/*.test.ts', 'lib/**/__tests__/**/*.test.ts'],
+          include: ['tests/unit/**/*.test.ts', 'tests/unit/**/*.test.tsx', 'lib/**/__tests__/**/*.test.ts'],
         },
         resolve: { alias: { '@': import.meta.dirname } },
       },

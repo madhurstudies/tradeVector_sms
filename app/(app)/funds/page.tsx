@@ -14,9 +14,9 @@ export const metadata: Metadata = { title: 'Funds' };
 const ENTRY_LABEL: Record<string, string> = {
   DEPOSIT: 'Deposit',
   WITHDRAWAL: 'Withdrawal',
-  TRADE_BUY: 'Buy',
-  TRADE_SELL: 'Sell',
-  CHARGES: 'Charges',
+  TRADE_DEBIT: 'Buy',
+  TRADE_CREDIT: 'Sell',
+  CHARGE: 'Charges',
 };
 
 export default async function Page() {

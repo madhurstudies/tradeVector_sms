@@ -99,6 +99,16 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
   It is its own profile rate and its own rounding, shown inside the exchange line.
 - The charge authority is Zerodha's calculator source, not the charter's
   prose: `lib/charges/__tests__/reference-cases.ts` header explains.
+- Fills: LTP ± slippage, then rounded onto the scrip's tick AGAINST the
+  trader (buys up, sells down) — `lib/trading/fill.ts`. Charges are on the
+  fill turnover, never the LTP.
+- The trade window and the server must show/write the same numbers: both
+  call `buildOrderPreview()` in `lib/trading/preview.ts`. Never compute a
+  charge in a component.
+- `placeMarketOrder()` in `lib/trading/place-order.ts` is the ONLY write path
+  for orders/trades/positions/charge_breakdowns and the trade ledger rows.
+  v0.1: market orders, 09:15–15:30 only, SELL closes an existing position,
+  MIS is 1×. Account-caused refusals become REJECTED rows; others write nothing.
 
 ## Style
 

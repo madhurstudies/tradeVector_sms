@@ -11,7 +11,7 @@
  * instrument id when the master has no ISIN.
  */
 
-import { and, eq, gt, gte, lt } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, lt } from 'drizzle-orm';
 
 import { db } from '@/lib/db';
 import { chargeBreakdowns, instruments, trades } from '@/lib/db/schema';
@@ -52,4 +52,29 @@ export async function hasDpBeenChargedToday(q: DpLookup): Promise<boolean> {
     .limit(1);
 
   return rows.length > 0;
+}
+
+/**
+ * The batched form for a page of rows: every instrument id whose scrip (by
+ * ISIN, so an NSE/BSE twin counts) has already paid DP today. One query for
+ * the whole watchlist instead of one per row.
+ */
+export async function instrumentsWithDpToday(userId: string, tradingDayIST: string): Promise<Set<number>> {
+  const dayStart = istDayStart(tradingDayIST);
+  const dayEnd = new Date(dayStart.getTime() + 86_400_000);
+
+  const charged = await db
+    .select({ instrumentId: trades.instrumentId, isin: instruments.isin })
+    .from(trades)
+    .innerJoin(chargeBreakdowns, eq(chargeBreakdowns.tradeId, trades.id))
+    .innerJoin(instruments, eq(instruments.id, trades.instrumentId))
+    .where(and(eq(trades.userId, userId), eq(trades.isVoided, false), gte(trades.executedAt, dayStart), lt(trades.executedAt, dayEnd), gt(chargeBreakdowns.dpChargePaise, 0)));
+
+  const ids = new Set(charged.map((r) => r.instrumentId));
+  const isins = [...new Set(charged.map((r) => r.isin).filter((i): i is string => Boolean(i)))];
+  if (isins.length > 0) {
+    const twins = await db.select({ id: instruments.id }).from(instruments).where(inArray(instruments.isin, isins));
+    for (const t of twins) ids.add(t.id);
+  }
+  return ids;
 }

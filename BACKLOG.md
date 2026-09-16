@@ -17,6 +17,29 @@ on. Month two exists.
 - Playwright E2E
 - Full dev toolbar
 
+## Noticed while building the trade window and order placement
+
+- **After-market orders (AMO) / QUEUED state.** v0.1 refuses outside
+  09:15–15:30 (DECISIONS 2026-09-16). Needs a job that fills queued orders
+  at the next open with a reconstructed price — the month-2 candle work.
+- **Sell-first MIS (short selling) and MIS leverage** land together
+  (decision 23): margin = turnover ÷ multiplier, square-off penalty, the
+  `positions.quantity < 0` convention.
+- **Exit-side journal** — `emotion_post`, `mistakes[]`, `lesson` on
+  `journal_entries` are still never written. The close flow (Week 3 Sun)
+  should ask for them.
+- **Order modifications table** is unused: with market orders only there is
+  nothing to modify. Wire it when limit/SL orders arrive (moving a stop must
+  leave a row).
+- **Server action over plain HTTP.** The React form-action wire encoding
+  (`$ACTION_REF_*`, `$ACTION_*:n`) could not be reproduced with curl in a
+  reasonable time; the action is tested by calling it directly with FormData
+  (`tests/integration/trade-action.test.ts`). A Playwright smoke test would
+  close the last gap between the button and the transaction.
+- **Charges-expanded counter** lives in `localStorage` (`tv.chargesSeen`);
+  Charter §13 says "first 20 times". Move to `users` if it should survive
+  a new browser.
+
 ## Noticed while building the charge engine
 
 - **Charter §4.4 phase-2 charges** — auto square-off penalty (₹50 + GST),

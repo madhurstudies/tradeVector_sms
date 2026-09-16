@@ -51,7 +51,7 @@ export default async function DashboardPage() {
           <Stat
             label="Charges paid"
             value={formatPaise(summary.totalChargesPaise)}
-            sub={chargeShare(summary.realisedPnlPaise, summary.totalChargesPaise)}
+            sub={chargeShare(summary.realisedPnlPaise, summary.totalChargesPaise, hasTrades)}
           />
           <Stat label="Open positions" value={String(summary.openPositions)} sub="MIS" />
           <Stat label="Holdings" value={String(summary.openHoldings)} sub="CNC" />
@@ -166,8 +166,8 @@ function toneOf(p: Paise): 'neutral' | 'profit' | 'loss' {
  * Charges as a share of gross P&L — the number this whole project exists to
  * surface. Undefined until there is a gross figure to divide into.
  */
-function chargeShare(netPnl: Paise, charges: Paise): string {
-  if (charges === ZERO) return 'no trades yet';
+function chargeShare(netPnl: Paise, charges: Paise, hasTrades: boolean): string {
+  if (charges === ZERO) return hasTrades ? 'on closed positions; open ones count when they close' : 'no trades yet';
   const gross = netPnl + charges;
   if (gross <= 0) return 'gross P&L not positive';
   return `${((charges / gross) * 100).toFixed(1)}% of gross P&L`;

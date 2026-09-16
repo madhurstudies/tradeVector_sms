@@ -6,6 +6,7 @@ import {
   bpsOf,
   cappedBpsOf,
   divCeil,
+  divRound,
   formatPaise,
   formatSignedPaise,
   fromDb,
@@ -186,6 +187,27 @@ describe('divCeil', () => {
   it('rejects a non-positive divisor', () => {
     expect(() => divCeil(paise(100), 0)).toThrow(RangeError);
     expect(() => divCeil(paise(100), 2.5)).toThrow(RangeError);
+  });
+});
+
+describe('divRound', () => {
+  it('spreads a lump sum per share to the nearest paisa, half away from zero', () => {
+    expect(divRound(paise(8272), 100)).toBe(83); // 82.72 → 83
+    expect(divRound(paise(8240), 100)).toBe(82); // 82.40 → 82
+    expect(divRound(paise(8250), 100)).toBe(83); // a tie rounds up
+    expect(divRound(paise(-8250), 100)).toBe(-83); // and away from zero
+    expect(divRound(paise(0), 7)).toBe(0);
+  });
+  it('gives the average entry of two fills exactly', () => {
+    // 50 @ ₹1,257.55 + 25 @ ₹1,300.00 = ₹95,377.50 over 75 → ₹1,271.70
+    expect(divRound(add(times(paise(125_755), 50), times(paise(130_000), 25)), 75)).toBe(127_170);
+  });
+  it('is exact where a float quotient would not be', () => {
+    expect(divRound(paise(30_000_000_000_001), 7)).toBe(4_285_714_285_714);
+  });
+  it('rejects a non-positive divisor', () => {
+    expect(() => divRound(paise(100), 0)).toThrow(RangeError);
+    expect(() => divRound(paise(100), 2.5)).toThrow(RangeError);
   });
 });
 
