@@ -223,6 +223,8 @@ against your hand calculation.
 | `set-provider` | `provider` | `fixture` or `yahoo` |
 | `set-price` | `symbol`, `ltpPaise` | integer paise |
 | `move-price` | `symbol`, `bps` | e.g. `200` = +2 % |
+| `set-day-open` | `symbol`, `dayOpenPaise` | the session's opening price — what a queued order fills at |
+| `fill-queued` | | runs the fill-queued-orders routine now (all users, dev clock, fixture prices); returns the summary as `filled` |
 | `deposit` | `rupees`, optional `email` (defaults to the dev user) | returns `balanceAfter` |
 | `reset-db` | | returns `seeded` report |
 | `clear` | | |

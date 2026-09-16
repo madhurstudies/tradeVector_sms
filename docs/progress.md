@@ -6,7 +6,7 @@ same commit as the work; a row that is not here did not happen.
 
 Legend: ✅ built and verified · 🔶 partial · ⬜ not started · ⏭ deferred (month 2+)
 
-Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–4 complete, all 12 DoD items ticked; the first real paper trade is yours
+Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–4 complete, all 12 DoD items ticked; month-2 items shipped early: queued (after-hours) orders, modelled bid/ask + explainer, the chart
 
 ---
 
@@ -29,6 +29,9 @@ Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–4 complete, all
 | 13 | Settings → charge profile + DP toggle | ✅ | `app/(app)/settings/charges/`, `lib/charges/profile-input.ts`, `createProfileVersion()` | Rates typed as the percentages the broker publishes, converted to bps by decimal shift (exact: 0.00297% → 0.297 bps); DP amount/GST/enabled, slippage; every save is a NEW profile version and the old one is deactivated, so earlier fills keep the version they snapshotted (tested end to end: v1 fill, edit, v2 fill, v1 row untouched). The page recomputes the charter's ₹82.72 reference round trip with the active profile. 7 unit + 2 integration tests; scenario `settings-charge-profile` |
 | 14 | Dark / light theme | ✅ | `components/theme-toggle.tsx` | light / dark / system, no flash |
 | 15 | Responsive to 380 px | ✅ | app shell, `components/trade/trade-window.tsx` | Bottom tab bar (7 tabs), watchlist rows wrap, trade window is a bottom sheet under `md`, tables scroll horizontally; header keeps to one line (theme toggle moves to Settings under `md`). Verified in headless Chromium at 380 × 700: dashboard, watchlist, holdings, the sell window. Still worth one look on your actual phone |
+| 17 | **Queued (after-hours) orders** | ✅ | `lib/trading/queue-order.ts`, `queued_orders`, `scripts/jobs/fill-queued-orders.ts`, `components/orders/queued-orders.tsx` | Outside 09:15–15:30 the window queues instead of refusing: banner with the exact open it fills at, QUEUE BUY/SELL, estimates at the last price. The job (09:35 + 10:35 IST, and "Fill now" on the Orders page) fills at the session's opening price through `placeMarketOrder`, resolving the request in the same transaction; cancel until then; committed cash / shares counted; one-session validity with expiry; gap-through-funds becomes a REJECTED order. 6 unit (`nextOpen`) + 15 integration (`queued-orders.test.ts`: lifecycle, pre-open/weekend/holiday targeting, cash and share commitments, waiting for the feed, expiry, rejection at the open, plan gap, cancel race with rollback, two users one scrip with DP once) + 4 E2E; scenarios `order-queue-*` |
+| 18 | Bid / ask in the window + explainer | ✅ | `modelledBook()` in `lib/trading/fill.ts`, `preview.book`, `/help/bid-ask`, `components/help/order-book-playground.tsx` | The Money block shows the modelled two-sided quote (bid = sell fill, ask = buy fill, spread), the side the order takes underlined, labelled "modelled" with a `?`. The explainer starts at a fruit stall, has an order book you can hover and send market orders through (`lib/trading/order-book-demo.ts`, pure), a glossary with examples, and says exactly what the simulator models. 2 + 6 unit, window render test, 1 E2E; scenario `bid-ask-modelled` |
+| 19 | **Chart** | ✅ | `lib/chart/`, `lib/market/{timeframes,synthetic-candles}.ts`, `components/chart/`, `app/(app)/chart/`, `app/api/candles/[instrumentId]/` | TradingView Lightweight Charts™; 1m/5m/15m/1h/1D/1W/1M; candles, bars, line, area; volume; your fills as dots on the containing bar of every timeframe with a hover legend; price lines for average, SL, target; IST axis; light/dark; B/S in the header open the trade window; bars never stored (in-memory cache only). Chart tab, dashboard split with a draggable, remembered divider (stacks under `lg`), floating button bottom-right, chart icon on watchlist rows, search hits and position rows. 15 + 2 unit (Yahoo candle parsing on a captured 5-minute session, synthetic bar grid, marker snapping on every timeframe, cache), 2 integration (payload + route gating), 6 E2E with a zero-browser-error guard; scenarios `chart-*` |
 | 16 | PWA installable | ✅ | `app/manifest.ts`, `public/sw.js`, `components/pwa/register-sw.tsx`, `app/offline/`, `app/favicon.ico`, `app/icon.png` | Service worker registered in production builds only: hashed static assets cache-first, navigations network-first with `/offline` as the fallback, `/api` `/dev` and non-GET never cached. Loading skeleton, in-shell error boundary, not-found. Real multi-size `favicon.ico` + 192 px `icon.png`, both outside the auth gate (a tab icon that redirects to /login is no icon). `service-worker.test.ts` parses the worker and pins its routing rules. **Install prompt not exercised on a device** |
 | 17 | Deployed on Vercel + Neon | ✅ | `tradevector-rosy.vercel.app` | Singapore ↔ Singapore, 10 ms warm; `/api/health` ok |
 
@@ -102,6 +105,15 @@ Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–4 complete, all
 
 **Week 4 gate — history, export, theme, mobile, deployed:** ✅ met Wed 16 Sep.
 
+### Month 2 · pulled forward (16 Sep)
+
+| Item | Status |
+|---|---|
+| After-market (queued) orders, filled at the open by a job | ✅ Wed 16 Sep — rows 17 above; `docs/DECISIONS.md` change log |
+| Bid / ask in the window, with a from-scratch explainer | ✅ Wed 16 Sep — modelled, and labelled as such (no order book in the feed) |
+| The chart: timeframes, styles, your fills as dots, dashboard split, every way in | ✅ Wed 16 Sep — TradingView Lightweight Charts; nothing stored |
+| Setup tags explained one by one on the trade-window help page | ✅ Wed 16 Sep — `lib/trading/setup-guide.ts`, tested to exist for every tag |
+
 ### Buffer · Launch — end to end in a real browser
 
 `npm run test:e2e` (Playwright, headless Chromium, TESTING §D Layer 3) drives the whole loop through the actual UI against the Neon `test` branch: register and log in through the real forms → add ₹5,00,000 → search and add RELIANCE → **B** → the §13 numbers in the window (fill ₹1,258.15, charges ₹74.35, debit ₹62,981.85, Risk : Reward 1 : 1.84 from the fill) → BUY → holdings row and ledger → price to ₹1,300 → **Sell** from the row → exit journal → "Position closed — net P&L +₹1,902.89" → the five numbers, history with breakdown, CSV export, a charge-profile edit to v2. Five tests, ~1 minute. It found two bugs the other layers could not: the confirmation dialog vanished with its Holdings row after a full sell (the window is now hosted by the layout), and the header wrapped at 380 px.
@@ -174,10 +186,10 @@ contract note with several small trades (`docs/reference-materials.md` §1).
 
 | Suite | Count | Runs | Time |
 |---|---|---|---|
-| Unit (`npm run test:unit`) | 302 | offline, every `verify`, CI | ~5 s |
-| Integration (`npm run test:integration`) | 61 | against the Neon `test` branch, `verify:full` | ~5 min (network; a full reseed is ~40 s there) |
-| End to end (`npm run test:e2e`) | 5 | headless Chromium against `next dev` + the `test` branch; before a release | ~1 min |
-| **Total** | **368** | | |
+| Unit (`npm run test:unit`) | 342 | offline, every `verify`, CI | ~5 s |
+| Integration (`npm run test:integration`) | 78 | against the Neon `test` branch, `verify:full` | ~5 min (network; a full reseed is ~40 s there) |
+| End to end (`npm run test:e2e`) | 17 | headless Chromium against `next dev` + the `test` branch; before a release. Every spec fails on any browser page error or `console.error` | ~2 min |
+| **Total** | **437** | | |
 
 | Area | Unit | Integration |
 |---|---|---|
@@ -194,6 +206,9 @@ contract note with several small trades (`docs/reference-materials.md` §1).
 | Trading: `placeMarketOrder`, `placeOrderAction`, seeded positions view | — | 17 |
 | History filters, CSV writer + datasets, profile form, headline numbers, service worker | 32 | 3 (history, export route, profile action) |
 | Trading edge cases (`orders-edge.test.ts`): racing orders on the cash lock, session boundaries to the second, holiday, 30-min quote boundary, zero price, delisted/BSE-X refusals, BSE charges, 1-paisa tick, DP across NSE/BSE twins and across days, add-after-partial-exit allocation, negative R | — | 11 |
+| Queued orders (`market-clock` nextOpen; `queued-orders.test.ts`) | 6 | 15 |
+| Bid/ask: modelled book, the explainer's order book, the setup guide | 17 | — |
+| Chart: timeframes, Yahoo candles, synthetic bars, markers, payload, cache (`candles.test.ts`, `candle-cache.test.ts`); payload + route (`chart.test.ts`) | 17 | 2 |
 | Provider fixture | 5 | — |
 
 ---

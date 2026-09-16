@@ -1,5 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
+import { failOnBrowserErrors } from './no-errors';
+
 /**
  * The whole v0.1 loop through the real UI, in one browser session:
  * register → log in → fund → watchlist → BUY in the trade window → holdings
@@ -20,6 +22,8 @@ async function dev(request: APIRequestContext, body: Record<string, unknown>) {
 }
 
 test.describe.configure({ mode: 'serial' });
+
+failOnBrowserErrors();
 
 test.beforeAll(async ({ request }) => {
   // A clean, seeded test database. Runs in this process against the same URL the server uses.
@@ -106,7 +110,7 @@ test('BUY 50 RELIANCE in the trade window: the §13 numbers, then the fill', asy
   await dialog.locator('#tw-sl').fill('1230');
   await dialog.locator('#tw-target').fill('1310');
   await expect(dialog.getByText('1 : 1.84')).toBeVisible(); // from the fill (1,258.15), not the LTP — the mockup's 1.91
-  await expect(dialog.getByText('₹1,258.15')).toBeVisible(); // fill
+  await expect(dialog.getByText('₹1,258.15').first()).toBeVisible(); // fill
   await expect(dialog.getByText('₹62,907.50')).toBeVisible(); // order value
   await expect(dialog.getByText('₹74.35')).toBeVisible(); // charges
   await expect(dialog.getByText('₹63.00')).toBeVisible(); // STT to the rupee
@@ -147,7 +151,7 @@ test('SELL from the Holdings row at ₹1,300: net P&L to the paisa, then the fiv
   const dialog = await openTradeWindow(page, 'Close RELIANCE CNC');
   await expect(dialog.locator('#tw-qty')).toHaveValue('50');
   await expect(dialog.getByText('you hold 50 (CNC)')).toBeVisible();
-  await expect(dialog.getByText('₹1,299.35')).toBeVisible(); // sell fill, rounded down
+  await expect(dialog.getByText('₹1,299.35').first()).toBeVisible(); // sell fill, rounded down (also the modelled bid)
   await expect(dialog.getByText('₹15.34')).toBeVisible(); // DP on the first sell of the day
   await expect(dialog.getByText('Exit reason')).toBeVisible();
   await dialog.locator('#tw-thesis').fill('Target zone reached, taking the whole lot off');

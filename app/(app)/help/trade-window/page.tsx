@@ -3,6 +3,8 @@ import Link from 'next/link';
 
 import { Card } from '@/components/ui/primitives';
 import { requireUser } from '@/lib/auth/session';
+import { SETUP_TAGS } from '@/lib/trading/order-input';
+import { SETUP_GUIDE } from '@/lib/trading/setup-guide';
 
 export const metadata: Metadata = { title: 'The trade window, explained' };
 
@@ -21,6 +23,15 @@ function Section({ title, intro, children }: { title: string; intro?: string; ch
       {intro ? <p className="mb-2 text-sm leading-relaxed">{intro}</p> : null}
       <dl>{children}</dl>
     </Card>
+  );
+}
+
+/** One labelled paragraph inside a setup entry. */
+function Aspect({ label, children }: { label: string; children: string }) {
+  return (
+    <p>
+      <span className="font-medium text-fg">{label}.</span> {children}
+    </p>
   );
 }
 
@@ -58,6 +69,9 @@ export default async function Page() {
           A market order fills immediately at the current price, moved slightly against you (see &ldquo;Fill price&rdquo;). Limit and stop-loss orders are not available in this version; the buttons are there so the layout matches what you will see at a broker.
         </Term>
         <Term name="Qty">Number of shares. Whole numbers only. On a sell, the window tells you how many you hold in that product.</Term>
+        <Term name="Outside market hours">
+          The window does not refuse you after 15:30, on a weekend or on a holiday; it queues the order for the next open, the way a broker&apos;s after-market order works. A banner says exactly when that is (09:15 IST on the next trading day), the button reads QUEUE BUY or QUEUE SELL, and every number below is an estimate at the last price you saw. At the open, the order fills at that session&apos;s opening price — plus the usual slippage and tick rounding — and only then are the fill, the charges and the ledger entries written. The request sits under &ldquo;Queued for the open&rdquo; on the Orders page until then, with a Cancel button. Cash it will need is counted as committed, so a second queued buy cannot claim the same rupees; a sell can only queue what you hold minus what is already queued to sell. A request is good for one session: if no opening price came through that day, it expires and you queue again.
+        </Term>
       </Section>
 
       <Section title="Plan" intro="Optional, but the most useful thing you can fill in. These are recorded on the position at entry and never changed, which is what lets the app tell you later whether you followed your own plan.">
@@ -71,6 +85,9 @@ export default async function Page() {
       </Section>
 
       <Section title="Money" intro="This block is why the app exists. Every number is computed the same way on your screen and on the server, so what you see is what is recorded.">
+        <Term name="Bid / Ask (modelled)">
+          The two-sided quote the fill model implies: the bid is where a market sell fills, the ask where a market buy fills, and the gap is the spread. &ldquo;Modelled&rdquo; because the delayed feed carries no order book — the slippage setting plays the part of half the spread. The side your order takes is underlined, and the fill price below is always that side. The small ? next to it opens a from-scratch explanation of bids, asks, spreads and market depth, with an order book you can poke.
+        </Term>
         <Term name="Fill price">
           The price the order will actually be filled at: the LTP moved against you by the slippage in your charge profile (5 basis points, or 0.05%, by default), then rounded to the exchange tick size — ₹0.05 for most shares, ₹0.01 below ₹250 — in the direction that costs you. Buys round up, sells round down. Real fills are almost never at the last price you saw, and a simulator that pretends otherwise flatters you.
         </Term>
@@ -92,7 +109,7 @@ export default async function Page() {
           Why this trade, why now, in your own words — at least ten characters. &ldquo;Breakout above 1250 on rising volume, expecting a retest of 1310&rdquo; is a thesis. &ldquo;Looks good&rdquo; is not. Months from now, this is the only way to tell a good decision that lost money from a bad one that made money.
         </Term>
         <Term name="Setup">
-          The kind of trade, from a short fixed list: breakout, pullback, reversal, trend, range, earnings, news, other. Fixed so it can be counted; later you can see which setups actually work for you.
+          The kind of trade, from a short fixed list: breakout, pullback, reversal, trend, range, earnings, news, other. Fixed so it can be counted — later you can see which setups actually work for you, which is impossible if every trade has its own label. Each one is explained in the next section.
         </Term>
         <Term name="Conviction">
           One to five dots for how sure you are. Be honest rather than consistent — the point is to find out whether your confidence bears any relation to your results.
@@ -100,6 +117,24 @@ export default async function Page() {
         <Term name="Feeling">
           Your state of mind at the moment of the order: calm, confident, fomo (fear of missing out), anxious, bored, revenge. Trades placed while bored or angry tend to look different in the record. Recording the feeling is the first step to noticing.
         </Term>
+      </Section>
+
+      <Section
+        title="Setup, tag by tag"
+        intro="What each entry in the Setup list means. Pick the one that best describes why the trade exists, not what you hope it becomes; if two seem to fit, choose the one your stop is based on. None of this is advice on what to trade — it is what the words mean, so that your record means the same thing every time."
+      >
+        {SETUP_TAGS.map((tag) => {
+          const g = SETUP_GUIDE[tag];
+          return (
+            <Term key={tag} name={g.name}>
+              <div className="flex flex-col gap-2">
+                <Aspect label="What it looks like">{g.what}</Aspect>
+                <Aspect label="Where the plan goes">{g.plan}</Aspect>
+                <Aspect label="What usually goes wrong">{g.watchOut}</Aspect>
+              </div>
+            </Term>
+          );
+        })}
       </Section>
 
       <Section title="Journal, on a sell" intro="The other half of the story, asked for at the moment you close.">
@@ -114,7 +149,7 @@ export default async function Page() {
       <Section title="Footer">
         <Term name="Available">Cash in the account right now. Every rupee of it came through the ledger on the Funds page.</Term>
         <Term name="BUY / SELL button">
-          Places the order. It stays disabled until there is a price, the market is open (09:15 to 15:30 IST on a trading day) and the thesis or exit reason is written. Placing an order writes the order, the fill, the charge breakdown, the position and the ledger entries in one step, so a failure part-way through leaves nothing behind.
+          Places the order. It stays disabled until there is a price and the thesis or exit reason is written. During market hours (09:15 to 15:30 IST on a trading day) placing an order writes the order, the fill, the charge breakdown, the position and the ledger entries in one step, so a failure part-way through leaves nothing behind. Outside them the button reads QUEUE and writes only the request; the same one-step write happens at the open.
         </Term>
       </Section>
 

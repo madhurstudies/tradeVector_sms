@@ -7,7 +7,7 @@
  */
 
 import type { Clock } from '@/lib/time/clock';
-import { istDateKey, istParts, isWeekendIST } from '@/lib/time/ist';
+import { istDateKey, istDayStart, istParts, isWeekendIST } from '@/lib/time/ist';
 
 export type Session =
   | 'CLOSED'
@@ -78,7 +78,26 @@ export class MarketClock {
     const s = this.session(instant);
     return s === 'PRE_OPEN' || s === 'NORMAL' || s === 'SQUAREOFF_WINDOW';
   }
+
+  /**
+   * The next 09:15 IST on a trading day — where an order placed outside
+   * market hours will be filled (Charter §5.1, PENDING → QUEUED → OPEN).
+   * Before 09:15 on a trading day that is today's open; from 09:15 onward
+   * it is the next trading day's, skipping weekends and holidays.
+   */
+  nextOpen(from: Date = this.clock.now()): Date {
+    let dayStart = istDayStart(istDateKey(from));
+    if (!this.isTradingDay(from) || istParts(from).minutesOfDay >= SESSION_BOUNDARIES.normalStart) {
+      dayStart = new Date(dayStart.getTime() + DAY_MS);
+    }
+    while (!this.isTradingDay(dayStart)) {
+      dayStart = new Date(dayStart.getTime() + DAY_MS);
+    }
+    return new Date(dayStart.getTime() + SESSION_BOUNDARIES.normalStart * 60_000);
+  }
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Human-readable session label for the UI badge. */
 export function sessionLabel(s: Session): string {

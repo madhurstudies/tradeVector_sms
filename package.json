@@ -27,6 +27,7 @@
     "job:housekeeping": "tsx scripts/jobs/housekeeping.ts",
     "job:rates-watch": "tsx scripts/jobs/rates-watch.ts",
     "job:sync-instruments": "tsx scripts/jobs/sync-instruments.ts",
+    "job:fill-queued-orders": "tsx scripts/jobs/fill-queued-orders.ts",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "verify:full": "npm run typecheck && npm run lint && npm run test",
@@ -43,6 +44,7 @@
   "dependencies": {
     "@node-rs/argon2": "^2.2.1",
     "drizzle-orm": "^0.45.2",
+    "lightweight-charts": "^5.2.1",
     "next": "^16.3.5",
     "next-auth": "^5.0.0-beta.32",
     "next-themes": "^0.4.6",

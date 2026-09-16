@@ -413,12 +413,13 @@ of the next section.
 
 ## 3. GitHub Actions
 
-Three workflows, already in `.github/workflows/`:
+The workflows in `.github/workflows/`:
 
 | Workflow | Schedule | Purpose |
 |---|---|---|
 | `ci.yml` | every push + PR | `npm run verify`, `npm run audit`, production build |
 | `keepalive.yml` | 09:05 IST, Mon–Fri | wake the Neon compute before you trade (§4) |
+| `fill-queued-orders.yml` | 09:35 and 10:35 IST, Mon–Fri | fill the orders queued outside market hours at the session's opening price, once the delayed feed shows it (`lib/trading/queue-order.ts`). Idempotent; no-op on holidays and when nothing is queued. Missed it? `gh workflow run fill-queued-orders.yml`, or "Fill now" on the Orders page during the session |
 | `housekeeping.yml` | 08:00 IST Sunday | sync `market_holidays` from `lib/market/holidays-2026.ts`, storage report, prune stale quotes (§5) |
 | `sync-instruments.yml` | 07:30 IST Sunday | NSE + BSE equity lists → `instruments` (upsert; delistings marked inactive, never deleted) |
 | `rates-watch.yml` | 09:00 IST Monday | read Zerodha's public charges page, calculator script and the holiday calendar; **fail** (you get an email) if any figure differs from our defaults. Changes nothing — see `docs/legal.md` |

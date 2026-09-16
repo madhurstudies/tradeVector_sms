@@ -34,6 +34,7 @@ function props(over: Partial<TradeWindowProps> = {}): TradeWindowProps {
     acceptsOrders: true,
     sessionLabel: 'Market open',
     now: NOW,
+    nextOpen: new Date('2026-09-17T09:15:00+05:30'),
     initialSide: 'BUY',
     action: async () => ({ ok: true }),
     onClose: () => {},
@@ -67,10 +68,27 @@ describe('TradeWindow (Charter §13)', () => {
     expect(t).toContain('Stamp duty');
   });
 
-  it('disables BUY outside 09:15–15:30 with the reason, while still previewing', () => {
-    const t = text(renderToStaticMarkup(<TradeWindow {...props({ acceptsOrders: false, sessionLabel: 'Market closed' })} />));
-    expect(t).toContain('Market closed — orders 09:15–15:30 IST');
-    expect(t).toContain('Break-even price');
+  it('outside 09:15–15:30 it queues for the next open instead of refusing, still previewing', () => {
+    const html = renderToStaticMarkup(<TradeWindow {...props({ acceptsOrders: false, sessionLabel: 'Market closed' })} />);
+    const t = text(html);
+    expect(t).toContain('Market closed — queues for the open.');
+    expect(t).toContain('Fills at the opening price on 17 Sep 2026, 09:15 IST');
+    expect(t).toContain('₹1,258.15'); // the estimate still computes
+    expect(t).toContain('Thesis needs 10 characters'); // the footer still asks for the journal first
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled[^>]*>QUEUE BUY<\/button>/); // thesis still required
+    expect(t).not.toContain('orders 09:15–15:30 IST');
+  });
+
+  it('shows the modelled bid / ask with the side this order takes marked, and the ? to the explainer', () => {
+    const html = renderToStaticMarkup(<TradeWindow {...props()} />);
+    const t = text(html);
+    expect(t).toContain('Bid / Ask (modelled)');
+    expect(t).toContain('₹1,256.85 / ₹1,258.15 · spread ₹1.30');
+    expect(html).toContain('href="/help/bid-ask"');
+    // BUY takes the ask: it is the one underlined.
+    expect(html).toMatch(/<span class="[^"]*text-sell[^"]*underline[^"]*"[^>]*>₹1,258.15<\/span>/);
+    const sell = renderToStaticMarkup(<TradeWindow {...props({ initialSide: 'SELL', held: { CNC: 50, MIS: 0 } })} />);
+    expect(sell).toMatch(/<span class="[^"]*text-buy[^"]*underline[^"]*"[^>]*>₹1,256.85<\/span>/);
   });
 
   it('on the sell side shows what you hold and the DP line', () => {

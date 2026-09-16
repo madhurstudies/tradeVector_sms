@@ -12,7 +12,10 @@
  */
 
 import { getDevState } from '@/lib/dev/state';
+import type { Exchange } from '@/lib/charges/types';
 import type { Candle, Quote, QuoteProvider } from '@/lib/market/provider';
+import { syntheticCandles } from '@/lib/market/synthetic-candles';
+import type { Timeframe } from '@/lib/market/timeframes';
 import { paise } from '@/lib/money';
 import { clock } from '@/lib/time';
 
@@ -31,9 +34,9 @@ export class DevQuoteProvider implements QuoteProvider {
       exchange: 'NSE',
       ltpPaise: paise(q.ltpPaise),
       prevClosePaise: paise(q.prevClosePaise),
-      dayOpenPaise: paise(q.prevClosePaise),
-      dayHighPaise: paise(Math.max(q.ltpPaise, q.prevClosePaise)),
-      dayLowPaise: paise(Math.min(q.ltpPaise, q.prevClosePaise)),
+      dayOpenPaise: paise(q.dayOpenPaise ?? q.prevClosePaise),
+      dayHighPaise: paise(Math.max(q.ltpPaise, q.dayOpenPaise ?? q.prevClosePaise)),
+      dayLowPaise: paise(Math.min(q.ltpPaise, q.dayOpenPaise ?? q.prevClosePaise)),
       volume: null,
       quoteTime: q.quoteTime
         ? new Date(q.quoteTime)
@@ -51,8 +54,10 @@ export class DevQuoteProvider implements QuoteProvider {
     return out;
   }
 
-  /** No candle history in the fixture. Candle reconstruction is month 2. */
-  async getCandles(): Promise<Candle[]> {
-    return [];
+  /** A deterministic synthetic walk ending at the fixture LTP — the same picture every time for a symbol and timeframe. */
+  async getCandles(symbol: string, _exchange: Exchange, timeframe: Timeframe): Promise<Candle[]> {
+    const quote = await this.getQuote(symbol);
+    if (!quote) return [];
+    return syntheticCandles({ symbol, timeframe, ltpPaise: quote.ltpPaise, end: quote.quoteTime });
   }
 }

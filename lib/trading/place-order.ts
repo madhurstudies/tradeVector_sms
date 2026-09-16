@@ -13,21 +13,22 @@
  * MIS on a trade-for-trade scrip) is answered without touching the database.
  *
  * v0.1 rules, recorded in docs/DECISIONS.md:
- *  - Market orders only; outside 09:15–15:30 IST the order is refused, not
- *    queued (AMO / next-open fills are month 2).
+ *  - Market orders only. Outside 09:15–15:30 IST the trade window queues the
+ *    order instead (`queue-order.ts`); the fill job then calls this function
+ *    with `queued` set, and the same transaction resolves the queue row.
  *  - A SELL closes an open position of the same product; sell-first intraday
  *    arrives with leverage (decision 23), because it is the same margin rule.
  *  - MIS is 1× in v0.1: a buy needs turnover plus charges in cash, like CNC.
  */
 
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 import { hasDpBeenChargedToday } from '@/lib/charges/dp';
 import type { ChargeRates, Exchange, Product } from '@/lib/charges/types';
 import { db, type Db, type Tx } from '@/lib/db';
 import { lockUserCash, readBalance } from '@/lib/db/queries/funds';
 import { getOpenPosition } from '@/lib/db/queries/positions';
-import { chargeBreakdowns, journalEntries, ledgerEntries, orders, positions, trades, type Instrument } from '@/lib/db/schema';
+import { chargeBreakdowns, journalEntries, ledgerEntries, orders, positions, queuedOrders, trades, type Instrument } from '@/lib/db/schema';
 import { tradeability } from '@/lib/market/instrument-master';
 import type { MarketClock } from '@/lib/market/market-clock';
 import { quoteAgeSeconds, type Quote } from '@/lib/market/provider';
@@ -49,6 +50,13 @@ export interface PlaceOrderRequest {
   marketClock: MarketClock;
   /** Seed script only: every row it writes is flagged so `wipeSeedData` and the health check can find it. */
   isSeedData?: boolean;
+  /**
+   * Set by the fill job for an order queued outside market hours. `quote` is
+   * then the session's opening price stamped 09:15, the order is dated from
+   * when it was queued, and the queue row is resolved in the same transaction
+   * — or the whole fill rolls back if the row was cancelled meanwhile.
+   */
+  queued?: { id: number; queuedAt: Date };
 }
 
 export interface PlaceOrderDeps {
@@ -97,10 +105,14 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
   if (!Number.isInteger(quote.ltpPaise) || quote.ltpPaise <= 0) {
     return reject(`No usable price for ${instrument.symbol}; refusing to fill`);
   }
-  if (quoteAgeSeconds(quote, now) > MAX_QUOTE_AGE_SEC) {
+  // A queued fill uses the day's open by construction, however late the job runs.
+  if (!req.queued && quoteAgeSeconds(quote, now) > MAX_QUOTE_AGE_SEC) {
     return reject('The last price is over 30 minutes old; refusing to fill on a stale quote');
   }
-  const planErrors = checkPlan(input.side, quote.ltpPaise, input.plannedSl, input.plannedTarget);
+  // The plan was checked against the price the trader saw. A queued order's
+  // open can gap through its stop or target overnight; that is a fact about
+  // the trade, not a reason to refuse it.
+  const planErrors = req.queued ? {} : checkPlan(input.side, quote.ltpPaise, input.plannedSl, input.plannedTarget);
   const firstPlanError = Object.entries(planErrors)[0];
   if (firstPlanError) return reject(firstPlanError[1], firstPlanError[0]);
 
@@ -155,14 +167,15 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
         stoplossPaise: input.plannedSl,
         targetPaise: input.plannedTarget,
         status: 'FILLED',
-        placedAt: now,
+        placedAt: req.queued?.queuedAt ?? now,
         resolvedAt: now,
         isSeedData,
       })
       .returning({ id: orders.id });
     if (!order) throw new Error('Order insert returned no row');
 
-    await tx.insert(journalEntries).values(journalRow(order.id, req, now));
+    await tx.insert(journalEntries).values(journalRow(order.id, req, req.queued?.queuedAt ?? now));
+    if (req.queued) await resolveQueued(tx, req.queued.id, 'FILLED', order.id, now, null);
 
     const fill = preview.fill.fillPaise;
     const charges = preview.charges;
@@ -280,7 +293,7 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
         quoteTime: quote.quoteTime,
         turnoverPaise: preview.turnoverPaise,
         executedAt: now,
-        fillMethod: 'live_ltp',
+        fillMethod: req.queued ? 'amo_open' : 'live_ltp',
         isSeedData,
       })
       .returning({ id: trades.id });
@@ -304,7 +317,7 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
     if (deps.beforeLedger) await deps.beforeLedger();
 
     // ── Ledger: the shares, then the charges, each with its running balance ──
-    const label = `${input.side} ${input.quantity} ${instrument.symbol} @ ${formatPaise(fill)} (${product})`;
+    const label = `${input.side} ${input.quantity} ${instrument.symbol} @ ${formatPaise(fill)} (${product}${req.queued ? ', queued, filled at the open' : ''})`;
     const sharesDelta = input.side === 'BUY' ? neg(preview.turnoverPaise) : preview.turnoverPaise;
     const afterShares = add(cash, sharesDelta);
     const afterCharges = sub(afterShares, charges.totalPaise);
@@ -350,7 +363,7 @@ function reject(reason: string, field?: string): PlaceOrderResult {
   return { status: 'REJECTED', orderId: null, reason, field };
 }
 
-async function insertRejected(tx: Tx, req: PlaceOrderRequest, now: Date, reason: string): Promise<number> {
+export async function insertRejected(tx: Tx, req: PlaceOrderRequest, now: Date, reason: string): Promise<number> {
   const [order] = await tx
     .insert(orders)
     .values({
@@ -364,14 +377,33 @@ async function insertRejected(tx: Tx, req: PlaceOrderRequest, now: Date, reason:
       targetPaise: req.input.plannedTarget,
       status: 'REJECTED',
       rejectionReason: reason,
-      placedAt: now,
+      placedAt: req.queued?.queuedAt ?? now,
       resolvedAt: now,
       isSeedData: req.isSeedData ?? false,
     })
     .returning({ id: orders.id });
   if (!order) throw new Error('Order insert returned no row');
-  await tx.insert(journalEntries).values(journalRow(order.id, req, now));
+  await tx.insert(journalEntries).values(journalRow(order.id, req, req.queued?.queuedAt ?? now));
+  if (req.queued) await resolveQueued(tx, req.queued.id, 'REJECTED', order.id, now, reason);
   return order.id;
+}
+
+/** Thrown when a queued order was cancelled between the job reading it and filling it; rolls the fill back. */
+export class QueuedOrderGoneError extends Error {
+  constructor(id: number) {
+    super(`Queued order ${id} is no longer queued`);
+    this.name = 'QueuedOrderGoneError';
+  }
+}
+
+/** The queue row's one transition, inside the fill's transaction. Guarded on status so a cancel that raced us wins. */
+async function resolveQueued(tx: Tx, id: number, status: 'FILLED' | 'REJECTED', orderId: number, now: Date, resolution: string | null): Promise<void> {
+  const done = await tx
+    .update(queuedOrders)
+    .set({ status, orderId, resolvedAt: now, resolution })
+    .where(and(eq(queuedOrders.id, id), eq(queuedOrders.status, 'QUEUED')))
+    .returning({ id: queuedOrders.id });
+  if (done.length !== 1) throw new QueuedOrderGoneError(id);
 }
 
 function journalRow(orderId: number, req: PlaceOrderRequest, now: Date) {

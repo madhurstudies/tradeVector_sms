@@ -9,6 +9,7 @@ import { cx } from '@/components/ui/primitives';
 export const NAV_ITEMS = [
   { href: '/dashboard', label: 'Dashboard', short: 'Home', soon: false },
   { href: '/watchlist', label: 'Watchlist', short: 'Watch', soon: false },
+  { href: '/chart', label: 'Chart', short: 'Chart', soon: false },
   { href: '/orders', label: 'Orders', short: 'Orders', soon: false },
   { href: '/positions', label: 'Positions', short: 'Pos', soon: false },
   { href: '/holdings', label: 'Holdings', short: 'Hold', soon: false },
@@ -48,7 +49,7 @@ export function MobileNav() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-7 border-t border-line bg-bg md:hidden"
+      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-8 border-t border-line bg-bg md:hidden"
       aria-label="Primary"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >

@@ -114,8 +114,18 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
   `createProfileVersion()` in `lib/charges/profile.ts`.
 - `placeMarketOrder()` in `lib/trading/place-order.ts` is the ONLY write path
   for orders/trades/positions/charge_breakdowns and the trade ledger rows.
-  v0.1: market orders, 09:15–15:30 only, SELL closes an existing position,
-  MIS is 1×. Account-caused refusals become REJECTED rows; others write nothing.
+  v0.1: market orders, SELL closes an existing position, MIS is 1×.
+  Account-caused refusals become REJECTED rows; others write nothing.
+- Outside 09:15–15:30 the window QUEUES (`lib/trading/queue-order.ts`,
+  table `queued_orders` — a request, not history, so it may be updated).
+  The fill job (`scripts/jobs/fill-queued-orders.ts`, 09:35 + 10:35 IST)
+  calls `placeMarketOrder` with `queued` set and the session's OPEN price;
+  the queue row resolves inside that transaction. Never fill a queued order
+  at the LTP.
+- The chart stores nothing: bars are fetched per timeframe from the provider
+  (`getCandles`) with a short in-memory cache (`lib/chart/candle-cache.ts`),
+  markers come from `trades` (`lib/chart/markers.ts`). No candle tables — the
+  0.5 GB cap. The bid/ask in the window is `modelledBook()`, and says so.
 
 ## Style
 

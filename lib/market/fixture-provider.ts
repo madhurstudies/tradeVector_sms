@@ -2,8 +2,11 @@
  * The provider every test uses. Deterministic, offline, no network.
  */
 
+import type { Exchange } from '@/lib/charges/types';
 import type { Paise } from '@/lib/money';
 import type { Candle, Quote, QuoteProvider } from './provider';
+import { syntheticCandles } from './synthetic-candles';
+import type { Timeframe } from './timeframes';
 
 export class FixtureProvider implements QuoteProvider {
   readonly name = 'fixture';
@@ -17,8 +20,8 @@ export class FixtureProvider implements QuoteProvider {
     this.quotes.set(symbol.toUpperCase(), quote);
   }
 
-  setCandles(symbol: string, candles: Candle[]): void {
-    this.candles.set(symbol.toUpperCase(), candles);
+  setCandles(symbol: string, timeframeId: Timeframe['id'], candles: Candle[]): void {
+    this.candles.set(`${symbol.toUpperCase()}:${timeframeId}`, candles);
   }
 
   /**
@@ -49,8 +52,17 @@ export class FixtureProvider implements QuoteProvider {
     return out;
   }
 
-  async getCandles(symbol: string, from: Date, to: Date): Promise<Candle[]> {
-    const all = this.candles.get(symbol.toUpperCase()) ?? [];
-    return all.filter((c) => c.start >= from && c.start <= to);
+  /**
+   * Bars a test pinned with `setCandles(symbol, timeframeId, …)`, else a
+   * deterministic synthetic walk ending at the symbol's quote (so the chart
+   * always has a picture), else nothing when there is no quote either.
+   */
+  async getCandles(symbol: string, _exchange: Exchange, timeframe: Timeframe): Promise<Candle[]> {
+    const key = symbol.toUpperCase();
+    const pinned = this.candles.get(`${key}:${timeframe.id}`);
+    if (pinned) return pinned;
+    const quote = this.quotes.get(key);
+    if (!quote) return [];
+    return syntheticCandles({ symbol: key, timeframe, ltpPaise: quote.ltpPaise, end: quote.quoteTime });
   }
 }

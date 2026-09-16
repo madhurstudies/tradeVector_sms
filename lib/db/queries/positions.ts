@@ -19,6 +19,15 @@ export async function getOpenPosition(userId: string, instrumentId: number, prod
   return row ?? null;
 }
 
+/** Every open position (CNC and MIS) in one scrip — the chart's price lines. */
+export async function listOpenPositionsForInstrument(userId: string, instrumentId: number, conn: DbOrTx = db): Promise<Position[]> {
+  return conn
+    .select()
+    .from(positions)
+    .where(and(eq(positions.userId, userId), eq(positions.instrumentId, instrumentId), eq(positions.status, 'OPEN')))
+    .orderBy(positions.product);
+}
+
 export interface OpenPositionRow {
   position: Position;
   instrument: Instrument;

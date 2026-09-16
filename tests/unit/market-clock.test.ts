@@ -100,3 +100,40 @@ describe('FixedClock', () => {
     expect(market.session()).toBe('SQUAREOFF_WINDOW');
   });
 });
+
+describe('nextOpen — where an after-hours order is filled', () => {
+  const iso = (d: Date) => d.toISOString();
+  const OPEN_TUE = '2026-09-15T03:45:00.000Z'; // 09:15 IST
+  const OPEN_WED = '2026-09-16T03:45:00.000Z';
+  const OPEN_MON = '2026-09-21T03:45:00.000Z';
+
+  it('is today 09:15 before the open on a trading day', () => {
+    expect(iso(at('2026-09-15T08:00:00+05:30').nextOpen())).toBe(OPEN_TUE);
+    expect(iso(at('2026-09-15T09:14:59+05:30').nextOpen())).toBe(OPEN_TUE); // pre-open counts as before
+  });
+
+  it('is tomorrow 09:15 from the open onward', () => {
+    expect(iso(at('2026-09-15T09:15:00+05:30').nextOpen())).toBe(OPEN_WED);
+    expect(iso(at('2026-09-15T12:30:00+05:30').nextOpen())).toBe(OPEN_WED);
+    expect(iso(at('2026-09-15T15:30:00+05:30').nextOpen())).toBe(OPEN_WED);
+    expect(iso(at('2026-09-15T23:59:59+05:30').nextOpen())).toBe(OPEN_WED);
+  });
+
+  it('skips the weekend', () => {
+    expect(iso(at('2026-09-18T17:00:00+05:30').nextOpen())).toBe(OPEN_MON); // Friday evening
+    expect(iso(at('2026-09-19T11:00:00+05:30').nextOpen())).toBe(OPEN_MON); // Saturday
+    expect(iso(at('2026-09-20T08:00:00+05:30').nextOpen())).toBe(OPEN_MON); // Sunday morning
+  });
+
+  it('skips holidays, including a holiday run into a weekend', () => {
+    // Fri 2 Oct 2026 is a holiday: Thursday evening → Monday 5 Oct.
+    expect(iso(at('2026-10-01T17:00:00+05:30', ['2026-10-02']).nextOpen())).toBe('2026-10-05T03:45:00.000Z');
+    // The morning of the holiday itself is not "before today's open".
+    expect(iso(at('2026-10-02T08:00:00+05:30', ['2026-10-02']).nextOpen())).toBe('2026-10-05T03:45:00.000Z');
+  });
+
+  it('accepts an explicit instant', () => {
+    const mc = at('2026-09-15T12:30:00+05:30');
+    expect(iso(mc.nextOpen(new Date('2026-09-16T20:00:00+05:30')))).toBe('2026-09-17T03:45:00.000Z');
+  });
+});

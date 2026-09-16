@@ -26,6 +26,7 @@ const TABLES = [
   'watchlists',
   'charge_breakdowns',
   'order_modifications',
+  'queued_orders',
   'trades',
   'positions',
   'orders',

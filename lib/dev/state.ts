@@ -46,6 +46,8 @@ export interface DevQuote {
    * mimics Yahoo's delay. Set explicitly to test stale-timestamp handling.
    */
   quoteTime?: string;
+  /** The session's opening price, for queued-order fills. Absent → the provider reports prevClose. */
+  dayOpenPaise?: number;
 }
 
 export interface DevState {
@@ -121,6 +123,7 @@ function normalise(raw: unknown): DevState {
             ? qq.prevClosePaise
             : qq.ltpPaise,
         ...(typeof qq.quoteTime === 'string' ? { quoteTime: qq.quoteTime } : {}),
+        ...(typeof qq.dayOpenPaise === 'number' && Number.isInteger(qq.dayOpenPaise) ? { dayOpenPaise: qq.dayOpenPaise } : {}),
       };
     }
   }

@@ -6,6 +6,7 @@
  * click do precisely the same thing. Every command gates on `assertDevTools()`.
  */
 
+import { getActiveRates } from '@/lib/charges/profile';
 import { deposit } from '@/lib/db/queries/funds';
 import { findUserByEmail } from '@/lib/db/queries/users';
 import { seedDatabase, type SeedReport } from '@/lib/db/seed';
@@ -13,6 +14,9 @@ import { isSeedUserEmail } from '@/lib/db/seed-data';
 import { assertDevTools, assertNotProductionDb } from '@/lib/dev/guards';
 import { getDevState, setDevState, clearDevState, type DevState } from '@/lib/dev/state';
 import { TICK_PAISE } from '@/lib/charges/defaults';
+import { getMarketClock } from '@/lib/market';
+import { getQuotesFor } from '@/lib/market/quotes';
+import { fillQueuedOrders, type FillQueuedSummary } from '@/lib/trading/queue-order';
 import { add, bpsOf, max, paise, roundToUnit, rupeesToPaise, type Paise } from '@/lib/money';
 import { clock } from '@/lib/time';
 import { istParts, istToUtc } from '@/lib/time/ist';
@@ -89,8 +93,39 @@ export function setPrice(symbol: string, ltpPaise: number): DevState {
     ltpPaise: value,
     prevClosePaise: existing?.prevClosePaise ?? value,
     ...(existing?.quoteTime ? { quoteTime: existing.quoteTime } : {}),
+    ...(existing?.dayOpenPaise ? { dayOpenPaise: existing.dayOpenPaise } : {}),
   };
   return setDevState({ quotes });
+}
+
+/**
+ * Pin the session's opening price — what a queued order fills at. Also stamps
+ * the quote's time to the fixed clock's "now" (minus the simulated delay), so
+ * `sessionOpenPrice` sees a quote from today's session, after 09:15, the way
+ * Yahoo's would look once the feed has caught up with the open.
+ */
+export function setDayOpen(symbol: string, dayOpenPaise: number): DevState {
+  assertDevTools();
+  const key = symbol.toUpperCase();
+  const value = paise(dayOpenPaise);
+  if (value <= 0) throw new Error(`Open must be positive, got ${dayOpenPaise}`);
+  const quotes = { ...getDevState().quotes };
+  const existing = quotes[key];
+  if (!existing) throw new Error(`No fixture quote for ${key}`);
+  quotes[key] = { ...existing, dayOpenPaise: value };
+  return setDevState({ quotes });
+}
+
+/** Run the fill-queued-orders routine now, for every user, against the dev clock and fixture prices. */
+export async function fillQueued(): Promise<FillQueuedSummary> {
+  assertDevTools();
+  const marketClock = await getMarketClock();
+  return fillQueuedOrders({
+    marketClock,
+    getQuotes: (targets) => getQuotesFor(targets, { marketOpen: true }),
+    getRates: getActiveRates,
+    log: (m) => console.log(`[dev fill-queued] ${m}`),
+  });
 }
 
 /** Move the current price by `bps`, rounded to the tick (₹0.05), never below one tick. */

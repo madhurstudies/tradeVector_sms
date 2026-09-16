@@ -11,6 +11,7 @@
 
 import type { Exchange } from '@/lib/charges/types';
 import type { Paise } from '@/lib/money';
+import type { Timeframe } from './timeframes';
 
 export interface Quote {
   symbol: string;
@@ -41,7 +42,14 @@ export interface QuoteProvider {
   getQuote(symbol: string, exchange?: Exchange): Promise<Quote | null>;
   /** Keyed by upper-cased symbol. One exchange per call; group a mixed list by exchange. */
   getQuotes(symbols: string[], exchange?: Exchange): Promise<Map<string, Quote>>;
-  getCandles(symbol: string, from: Date, to: Date): Promise<Candle[]>;
+  /**
+   * Bars for the chart, oldest first, for one timeframe of the menu in
+   * `./timeframes`. Empty when the source has nothing — a chart with no
+   * bars is a state the UI renders, not an exception. Never persisted: the
+   * chart asks each time, and the database holds no candles (deployment.md
+   * §4, the 0.5 GB cap).
+   */
+  getCandles(symbol: string, exchange: Exchange, timeframe: Timeframe): Promise<Candle[]>;
 }
 
 /**

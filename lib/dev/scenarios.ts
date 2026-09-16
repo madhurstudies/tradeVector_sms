@@ -17,6 +17,7 @@
 
 import type { Db } from '@/lib/db';
 import { type SeedSymbol, type SeedUserEmail } from '@/lib/db/seed-data';
+import { queuedRelianceBuy } from '@/lib/dev/scenario-seeds';
 import type { DevProvider } from '@/lib/dev/state';
 import { TIME_PRESETS, type TimePreset } from '@/lib/time/presets';
 
@@ -31,7 +32,8 @@ export type Feature =
   | 'positions'
   | 'history'
   | 'export'
-  | 'settings';
+  | 'settings'
+  | 'chart';
 
 export const FEATURE_LABELS: Record<Feature, string> = {
   auth: 'Auth',
@@ -45,6 +47,7 @@ export const FEATURE_LABELS: Record<Feature, string> = {
   history: 'Trade history',
   export: 'Export',
   settings: 'Settings',
+  chart: 'Chart',
 };
 
 export interface SeedContext {
@@ -60,6 +63,8 @@ export interface ScenarioSetup {
   provider?: DevProvider;
   /** symbol → LTP in paise, merged over DEFAULT_FIXTURE_PRICES. */
   quotes?: Partial<Record<SeedSymbol, number>>;
+  /** symbol → the session's opening price in paise — what a queued order fills at. */
+  dayOpens?: Partial<Record<SeedSymbol, number>>;
   /**
    * Extra database state — the "arrange" step. MUST be idempotent: applying a
    * scenario twice has to leave the same world as applying it once.
@@ -412,6 +417,111 @@ export const SCENARIOS: readonly Scenario[] = [
     route: '/watchlist',
     setup: { user: 'funded@local', time: 'afterClose' },
     expect: ['Preview and break-even still compute', 'BUY is disabled with "Market closed — orders 09:15–15:30 IST" under Available', 'No order row is written (Orders page unchanged)'],
+  },
+
+  {
+    id: 'order-queue-after-close',
+    title: 'After the close, the window queues for the open',
+    feature: 'orders',
+    week: 3,
+    focus: true,
+    status: 'ready',
+    description: 'funded@local · clock at 17:00 Tue · B on RELIANCE queues a market order for Wednesday 09:15',
+    route: '/watchlist',
+    setup: { user: 'funded@local', time: 'afterClose', quotes: { RELIANCE: 125_750 } },
+    expect: [
+      'Banner: "Market closed — queues for the open. Fills at the opening price on 16 Sep 2026, 09:15 IST"',
+      'The preview still computes at the last price (fill ₹1,258.15 for a buy) and the button reads QUEUE BUY',
+      'Thesis is still required; on submit: "Queued: BUY … will fill at the opening price on 16 Sep 2026, 09:15"',
+      'Orders page: "Queued for the open · 1" with the estimate, "Fills at 16 Sep 2026, 09:15", and a Cancel button; no order row yet; Funds unchanged',
+      'A second queued BUY that the remaining cash cannot cover is REJECTED and recorded, with the committed amount in the reason',
+    ],
+  },
+  {
+    id: 'order-queue-fills-at-open',
+    title: 'A queued order fills at the opening price',
+    feature: 'orders',
+    week: 3,
+    focus: true,
+    status: 'ready',
+    description: 'funded@local · BUY 50 RELIANCE queued Tue 17:00 · clock at Wed 09:40, open ₹1,260.00, LTP ₹1,265.00 · Fill now on the Orders page',
+    route: '/orders',
+    setup: { user: 'funded@local', time: '2026-09-16T09:40:00+05:30', quotes: { RELIANCE: 126_500 }, dayOpens: { RELIANCE: 126_000 }, seed: queuedRelianceBuy },
+    expect: [
+      '"Queued for the open · 1" shows the request with a Fill now button (the 09:35 job would have done this)',
+      'Fill now: the request becomes FILLED → order #; the order row says placed 15 Sep 2026, 17:00 and fill ₹1,260.65 (open ₹1,260.00 + 5 bps, rounded up) — not the ₹1,265 LTP',
+      'Breakdown: "Quote 16 Sep 2026, 09:15:00 IST · executed 09:40 · queued after hours, filled at the open"; charges on ₹63,032.50',
+      'Funds: TRADE_DEBIT ₹63,032.50 and CHARGE rows at 09:40; Holdings shows 50 RELIANCE @ ₹1,260.65 with SL 1,230 / target 1,310',
+      'Fill now again does nothing (idempotent); /dev/api {"action":"fill-queued"} reports filled 0',
+    ],
+  },
+  {
+    id: 'order-queue-cancel',
+    title: 'Cancel a queued order before the open',
+    feature: 'orders',
+    week: 3,
+    status: 'ready',
+    description: 'funded@local · BUY 50 RELIANCE queued Tue 17:00 · clock at Tue 21:00 · Cancel on the Orders page',
+    route: '/orders',
+    setup: { user: 'funded@local', time: '2026-09-15T21:00:00+05:30', quotes: { RELIANCE: 125_750 }, seed: queuedRelianceBuy },
+    expect: [
+      'The request shows QUEUED with Cancel; no Fill now (the market is shut)',
+      'Cancel → CANCELLED, "Cancelled by you before the open"; no order row, Funds unchanged',
+      'The cash it had committed is free again: a new queued BUY of the same size is accepted',
+    ],
+  },
+  {
+    id: 'bid-ask-modelled',
+    title: 'Bid / ask as the fill model implies it',
+    feature: 'orders',
+    week: 3,
+    status: 'ready',
+    description: 'funded@local · mid-session · B on RELIANCE — the Money block shows the modelled two-sided quote and the ? explainer',
+    route: '/watchlist',
+    setup: { user: 'funded@local', time: 'midSession', quotes: { RELIANCE: 125_750 } },
+    expect: [
+      '"Bid / Ask (modelled)  ₹1,256.85 / ₹1,258.15 · spread ₹1.30" — bid is the sell fill, ask the buy fill, both on the ₹0.05 tick',
+      'On BUY the ask is underlined (the side you take); switch to SELL and the bid is',
+      'The ? next to it opens /help/bid-ask in a new tab: the order-book playground, hover on a level, Buy 500 / Sell 500 at market',
+      'Fill price below equals the underlined side, always',
+    ],
+  },
+
+  // ── Month 2: the chart ───────────────────────────────────────────────────
+  {
+    id: 'chart-fills-on-every-timeframe',
+    title: 'Chart — your fills as dots, on every timeframe',
+    feature: 'chart',
+    week: 4,
+    focus: true,
+    status: 'ready',
+    description: 'holdings@local · clock Wed 16 Sep 12:30 · the seeded RELIANCE buy (Tue 12:30) as a dot on 5m, 15m, 1h, 1D, 1W, 1M; off the one-day 1m chart',
+    route: '/chart',
+    setup: { user: 'holdings@local', time: '2026-09-16T12:30:00+05:30', quotes: { RELIANCE: 125_750 } },
+    expect: [
+      'Chart tab shows RELIANCE (first watchlist scrip) with ₹1,257.50, DELAYED and the B / S buttons; "120 bars · 1 of your fills"',
+      'A blue dot labelled "B 50 @ ₹1,258.15" sits on 15 Sep; hover the bar: the legend lists the fill with its IST time',
+      'Switch 5m → 15m → 1h → 1W → 1M: the dot stays on the bar containing 15 Sep 12:30; on 1m (today only) it is off the left edge and the caption says "0 of your fills"',
+      'Candles / Bars / Line / Area all draw; dotted line at the ₹1,258.15 average, dashed SL ₹1,230 and target ₹1,310',
+      'B from the chart header opens the same trade window; after a buy, reload: a second dot and "2 of your fills"',
+      'Dark theme: the chart rebuilds in the dark palette; axis times are IST',
+    ],
+  },
+  {
+    id: 'chart-dashboard-split',
+    title: 'Chart — the dashboard split and every way in',
+    feature: 'chart',
+    week: 4,
+    status: 'ready',
+    description: 'holdings@local · the chart button on the dashboard opens a right-hand pane with a drag handle; the floating button and the row icons all lead to /chart',
+    route: '/dashboard',
+    setup: { user: 'holdings@local', time: 'midSession' },
+    expect: [
+      '"Chart" button top right → the dashboard shrinks to the left, the RELIANCE chart appears on the right, and the button reads "Hide chart"',
+      'Drag the divider: the split follows the pointer between 30% and 75%; ← → nudge it; reload: both the open state and the split are remembered',
+      'Under 1024 px the panes stack (chart below) and the handle is gone; nothing scrolls sideways at 400 px',
+      'The floating chart button (bottom right, every page but /chart) and the chart icon beside every watchlist row, search hit and position row open that scrip on /chart',
+    ],
   },
 
   // ── Week 4: record & ship ────────────────────────────────────────────────

@@ -16,9 +16,10 @@
  */
 
 import type { Exchange } from '@/lib/charges/types';
-import { rupeesToPaise, type Paise } from '@/lib/money';
+import { max, min, rupeesToPaise, type Paise } from '@/lib/money';
 import { encodeYahooSymbol } from './instrument-master';
 import type { Candle, Quote, QuoteProvider } from './provider';
+import type { Timeframe } from './timeframes';
 
 const SUFFIX: Record<Exchange, string> = { NSE: '.NS', BSE: '.BO' };
 const BASE = 'https://query1.finance.yahoo.com/v8/finance/chart/';
@@ -41,11 +42,20 @@ interface ChartMeta {
   regularMarketOpen?: number | null;
 }
 
+interface ChartQuoteArrays {
+  open?: Array<number | null>;
+  high?: Array<number | null>;
+  low?: Array<number | null>;
+  close?: Array<number | null>;
+  volume?: Array<number | null>;
+}
+
 interface ChartResponse {
   chart?: {
     result?: Array<{
       meta?: ChartMeta;
-      indicators?: { quote?: Array<{ open?: Array<number | null> }> };
+      timestamp?: number[];
+      indicators?: { quote?: ChartQuoteArrays[] };
     }> | null;
     error?: { code?: string; description?: string } | null;
   };
@@ -80,6 +90,43 @@ export function parseYahooChart(body: unknown, symbol: string, exchange: Exchang
     quoteTime: new Date(t * 1000),
     source: 'yahoo',
   };
+}
+
+/**
+ * The response body → bars, oldest first. Pure. Yahoo pads intraday series
+ * with null rows for minutes that saw no trade and sometimes appends a
+ * partial "current" bar; a bar missing any of its four prices is dropped,
+ * and bars are de-duplicated and sorted so the chart library never sees
+ * out-of-order times (which it rejects with an exception).
+ */
+export function parseYahooCandles(body: unknown): Candle[] {
+  const result = (body as ChartResponse)?.chart?.result?.[0];
+  const ts = result?.timestamp;
+  const q = result?.indicators?.quote?.[0];
+  if (!result || !Array.isArray(ts) || !q) return [];
+  if (result.meta?.currency && result.meta.currency !== 'INR') return [];
+  const byTime = new Map<number, Candle>();
+  for (let i = 0; i < ts.length; i++) {
+    const t = ts[i];
+    const o = money(q.open?.[i]);
+    const h = money(q.high?.[i]);
+    const l = money(q.low?.[i]);
+    const c = money(q.close?.[i]);
+    if (typeof t !== 'number' || t <= 0 || o === null || h === null || l === null || c === null) continue;
+    const v = q.volume?.[i];
+    // A bar whose high or low sits inside its own body is a feed glitch; widen it so the candle draws.
+    const bodyTop = max(o, c);
+    const bodyBottom = min(o, c);
+    byTime.set(t, {
+      start: new Date(t * 1000),
+      openPaise: o,
+      highPaise: max(h, bodyTop),
+      lowPaise: min(l, bodyBottom),
+      closePaise: c,
+      volume: typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.trunc(v)) : 0,
+    });
+  }
+  return [...byTime.entries()].sort((a, b) => a[0] - b[0]).map(([, c]) => c);
 }
 
 export interface YahooProviderOptions {
@@ -124,8 +171,19 @@ export class YahooProvider implements QuoteProvider {
     return out;
   }
 
-  /** Candle reconstruction is month 2 (Charter §3, option C). */
-  async getCandles(): Promise<Candle[]> {
-    return [];
+  /** One request per timeframe, `?range=…&interval=…`, the same endpoint as the quote. Nothing is stored. */
+  async getCandles(symbol: string, exchange: Exchange, timeframe: Timeframe): Promise<Candle[]> {
+    const url = `${BASE}${encodeYahooSymbol(toYahooSymbol(symbol, exchange))}?range=${timeframe.range}&interval=${timeframe.interval}`;
+    try {
+      const res = await this.fetchImpl(url, {
+        headers: { 'user-agent': USER_AGENT, accept: 'application/json' },
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      if (!res.ok) return [];
+      return parseYahooCandles(await res.json());
+    } catch (error) {
+      console.error(`[yahoo] candles ${symbol}${SUFFIX[exchange]} ${timeframe.id} failed`, error instanceof Error ? error.message : error);
+      return [];
+    }
   }
 }

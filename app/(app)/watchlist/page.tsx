@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { AutoRefresh } from '@/components/auto-refresh';
+import { ChartLink } from '@/components/chart/chart-link';
 import { QuoteCell } from '@/components/quote-cell';
 import { TradeLauncher } from '@/components/trade/trade-launcher';
 import { Badge, Card, EmptyState } from '@/components/ui/primitives';
@@ -31,6 +32,7 @@ export default async function Page() {
   const now = marketClock.now();
   const live = marketClock.isLive(now);
   const acceptsOrders = marketClock.acceptsOrders(now);
+  const nextOpen = marketClock.nextOpen(now);
   const session = sessionLabel(marketClock.session(now));
   const dpToday = await instrumentsWithDpToday(user.id, marketClock.tradingDayIST());
 
@@ -64,6 +66,8 @@ export default async function Page() {
 
                 <QuoteCell quote={quotes.get(it.instrument.id) ?? null} now={now} />
 
+                <ChartLink instrumentId={it.instrument.id} symbol={it.instrument.symbol} />
+
                 <TradeLauncher
                   instrument={{
                     id: it.instrument.id,
@@ -81,6 +85,7 @@ export default async function Page() {
                   dpAlreadyChargedToday={dpToday.has(it.instrument.id)}
                   acceptsOrders={acceptsOrders}
                   sessionLabel={session}
+                  nextOpen={nextOpen}
                   now={now}
                   action={placeOrderAction}
                 />

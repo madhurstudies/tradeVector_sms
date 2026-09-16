@@ -10,7 +10,7 @@
 
 import type { Side } from '@/lib/charges/types';
 import { tickPaiseFor } from '@/lib/market/tick';
-import { abs, add, bpsOf, roundToUnit, sub, times, type Paise } from '@/lib/money';
+import { abs, add, bpsOf, ratioBps, roundToUnit, sub, times, type Paise } from '@/lib/money';
 
 export interface Fill {
   fillPaise: Paise;
@@ -36,4 +36,27 @@ export function fillPrice(ltpPaise: Paise, side: Side, slippageBps: number): Fil
 /** The whole order's slippage cost: what you paid or gave up versus filling at LTP. */
 export function slippageCost(fill: Fill, quantity: number): Paise {
   return times(fill.slipPerSharePaise, quantity);
+}
+
+/**
+ * The two-sided quote the fill model implies (Charter §5.3): the bid is where
+ * a market sell fills, the ask where a market buy fills, and the spread is
+ * the gap. The delayed feed carries no order book, so this is a MODEL of one
+ * — the slippage setting playing the part of half the spread — and the UI
+ * says so. When a source with real depth arrives, this is what it replaces.
+ */
+export interface ModelledBook {
+  bidPaise: Paise;
+  askPaise: Paise;
+  spreadPaise: Paise;
+  /** Spread as basis points of the LTP. */
+  spreadBps: number;
+  tickPaise: Paise;
+}
+
+export function modelledBook(ltpPaise: Paise, slippageBps: number): ModelledBook {
+  const bid = fillPrice(ltpPaise, 'SELL', slippageBps);
+  const ask = fillPrice(ltpPaise, 'BUY', slippageBps);
+  const spreadPaise = sub(ask.fillPaise, bid.fillPaise);
+  return { bidPaise: bid.fillPaise, askPaise: ask.fillPaise, spreadPaise, spreadBps: ratioBps(spreadPaise, ltpPaise), tickPaise: bid.tickPaise };
 }

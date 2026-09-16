@@ -126,6 +126,12 @@ export async function POST(request: NextRequest) {
       case 'move-price':
         cmd.movePrice(str(body.symbol, 'symbol'), num(body.bps, 'bps'));
         break;
+      case 'set-day-open':
+        cmd.setDayOpen(str(body.symbol, 'symbol'), num(body.dayOpenPaise, 'dayOpenPaise'));
+        break;
+      case 'fill-queued':
+        extra.filled = await cmd.fillQueued();
+        break;
       case 'deposit': {
         const email = body.email ? str(body.email, 'email') : getDevState().user;
         if (!email) throw new Error('No dev user; pass email');

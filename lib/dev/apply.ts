@@ -34,6 +34,12 @@ function quotesFor(scenario: Scenario): Record<string, DevQuote> {
     const key = symbol.toUpperCase();
     out[key] = { ltpPaise: ltp, prevClosePaise: out[key]?.prevClosePaise ?? ltp };
   }
+  for (const [symbol, open] of Object.entries(scenario.setup.dayOpens ?? {})) {
+    if (typeof open !== 'number') continue;
+    const key = symbol.toUpperCase();
+    const q = out[key];
+    if (q) out[key] = { ...q, dayOpenPaise: open };
+  }
   return out;
 }
 

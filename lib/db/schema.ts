@@ -260,6 +260,57 @@ export const orders = pgTable(
 );
 
 /** Did you move your stop loss? This table proves it. */
+/**
+ * Orders placed outside market hours, waiting for the next open (Charter §5.1
+ * PENDING → QUEUED → OPEN). Not one of the append-only tables: a row here is
+ * a request, not history. When the fill job runs it becomes an `orders` row
+ * (FILLED or REJECTED) through `placeMarketOrder`, and the request records
+ * which one; a cancel or an expiry is recorded the same way. The journal and
+ * the plan are captured here at queue time and copied to the order untouched,
+ * so the thesis is still written before the outcome is known.
+ */
+export const queuedOrders = pgTable(
+  'queued_orders',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    instrumentId: bigint('instrument_id', { mode: 'number' })
+      .notNull()
+      .references(() => instruments.id),
+    side: text('side').notNull(), // BUY | SELL
+    product: text('product').notNull(), // CNC | MIS
+    quantity: integer('quantity').notNull(),
+    stoplossPaise: paiseCol('stoploss_paise'),
+    targetPaise: paiseCol('target_paise'),
+    thesis: text('thesis').notNull(),
+    setupTag: text('setup_tag'),
+    conviction: integer('conviction'),
+    emotionPre: text('emotion_pre'),
+    mistakes: text('mistakes').array(),
+    lesson: text('lesson'),
+    /** The last price the user saw when queueing, and its time — the estimate was built on it. */
+    referenceLtpPaise: paiseCol('reference_ltp_paise').notNull(),
+    quoteTime: timestamp('quote_time', { withTimezone: true }).notNull(),
+    /** Estimated debit (BUY) or credit (SELL) at the reference price, for the cash reservation and the list. */
+    estimatedNetPaise: paiseCol('estimated_net_paise').notNull(),
+    queuedAt: timestamp('queued_at', { withTimezone: true }).notNull(), // SERVER TIME
+    /** The 09:15 IST instant it is meant to fill at. Valid for that session only. */
+    executeAt: timestamp('execute_at', { withTimezone: true }).notNull(),
+    status: text('status').notNull(), // QUEUED | FILLED | REJECTED | CANCELLED | EXPIRED
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    /** The orders row this became, when FILLED or REJECTED. */
+    orderId: bigint('order_id', { mode: 'number' }).references(() => orders.id),
+    resolution: text('resolution'),
+    isSeedData: boolean('is_seed_data').notNull().default(false),
+  },
+  (t) => [
+    index('queued_orders_user_idx').on(t.userId, t.queuedAt),
+    index('queued_orders_status_idx').on(t.status, t.executeAt),
+  ],
+);
+
 export const orderModifications = pgTable(
   'order_modifications',
   {
@@ -524,6 +575,7 @@ export const watchlistItemsRelations = relations(watchlistItems, ({ one }) => ({
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Instrument = typeof instruments.$inferSelect;
+export type QueuedOrder = typeof queuedOrders.$inferSelect;
 export type LedgerEntry = typeof ledgerEntries.$inferSelect;
 export type ChargeProfile = typeof chargeProfiles.$inferSelect;
 export type Position = typeof positions.$inferSelect;

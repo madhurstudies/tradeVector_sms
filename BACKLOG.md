@@ -19,9 +19,21 @@ on. Month two exists.
 
 ## Noticed while building the trade window and order placement
 
-- **After-market orders (AMO) / QUEUED state.** v0.1 refuses outside
-  09:15–15:30 (DECISIONS 2026-09-16). Needs a job that fills queued orders
-  at the next open with a reconstructed price — the month-2 candle work.
+- ~~**After-market orders (AMO) / QUEUED state.**~~ DONE 16 Sep: `queued_orders`,
+  `queueOrder` / `fillQueuedOrders`, the 09:35 + 10:35 job, Cancel and
+  Fill-now on the Orders page. Left for later: **AMO limit orders** (needs
+  limit orders first) and a **queued-order expiry notice** (email/push)
+  when a request expires unfilled.
+- **Real market depth.** The trade window shows a *modelled* bid/ask
+  (`modelledBook()` — the slippage setting as half the spread). Yahoo's
+  chart endpoint carries no order book and its quote endpoint needs a
+  crumb; a source with depth (a broker API, or NSE's own feed) would make
+  the line live and could feed impact cost into the fill model. Until then
+  the `/help/bid-ask` page teaches what the real thing is.
+- **Chart, next steps.** Drawing tools and indicators (moving averages,
+  volume profile) are library work on top of `PriceChart`; an "order from
+  the chart at this price" gesture waits for limit orders. Seconds-level
+  bars are impossible with the delayed feed.
 - **Sell-first MIS (short selling) and MIS leverage** land together
   (decision 23): margin = turnover ÷ multiplier, square-off penalty, the
   `positions.quantity < 0` convention.

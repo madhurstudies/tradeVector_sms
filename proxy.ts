@@ -53,7 +53,8 @@ export const config = {
   // to /login that hints the route exists.
   //
   // `api/export` answers 401 itself: a download link that redirected to
-  // /login would save the login page as "trades.csv". `offline` is static and
+  // /login would save the login page as "trades.csv"; `api/candles` likewise,
+  // so the chart shows "sign in" rather than choking on HTML. `offline` is static and
   // holds no data; the service worker caches it at install, and a redirect
   // would cache the login page in its place.
   //
@@ -61,6 +62,6 @@ export const config = {
   // cache-busting query string); a tab icon that redirects to /login is a tab
   // with no icon.
   matcher: [
-    '/((?!api/auth|api/health|api/export|dev|offline|_next/static|_next/image|icons|icon.png|apple-icon.png|favicon.ico|manifest.webmanifest|sw.js).*)',
+    '/((?!api/auth|api/health|api/export|api/candles|dev|offline|_next/static|_next/image|icons|icon.png|apple-icon.png|favicon.ico|manifest.webmanifest|sw.js).*)',
   ],
 };

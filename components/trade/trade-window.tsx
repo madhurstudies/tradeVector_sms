@@ -9,7 +9,7 @@ import { EMPTY_FORM_STATE, type FormState } from '@/lib/auth/form-state';
 import type { ChargeRates, Exchange, Product, Side } from '@/lib/charges/types';
 import { quoteAgeSeconds, type Quote } from '@/lib/market/provider';
 import { formatPaise, formatSignedPaise, parseRupees, ratioBps, sub, type Paise } from '@/lib/money';
-import { formatISTTime } from '@/lib/time/ist';
+import { formatIST, formatISTTime } from '@/lib/time/ist';
 import { EMOTIONS, MISTAKE_TAGS, SETUP_TAGS, THESIS_MIN, checkPlan, riskReward } from '@/lib/trading/order-input';
 import { buildOrderPreview } from '@/lib/trading/preview';
 
@@ -31,10 +31,12 @@ export interface TradeWindowProps {
   held: Record<Product, number>;
   /** A CNC sell of this scrip today would carry no DP line (Charter §4.3 rule 2). */
   dpAlreadyChargedToday: boolean;
-  /** 09:15–15:30 on a trading day. Outside it the button is disabled with the reason. */
+  /** 09:15–15:30 on a trading day. Outside it the order is queued for `nextOpen` instead of filled. */
   acceptsOrders: boolean;
   sessionLabel: string;
   now: Date;
+  /** The 09:15 IST a queued order fills at. */
+  nextOpen: Date;
   initialSide: Side;
   /** Opening from a position row: its product and quantity, so the close is one click. */
   initialProduct?: Product;
@@ -151,7 +153,8 @@ export function TradeWindow(props: TradeWindowProps) {
   const changePct = quote?.prevClosePaise && change !== null ? ratioBps(change, quote.prevClosePaise) / 100 : null;
   const heldQty = held[product];
   const thesisOk = thesis.trim().length >= THESIS_MIN;
-  const blocked = !quote ? 'No price available' : !acceptsOrders ? `${props.sessionLabel} — orders 09:15–15:30 IST` : !thesisOk ? `Thesis needs ${THESIS_MIN} characters` : null;
+  const queueing = Boolean(quote) && !acceptsOrders;
+  const blocked = !quote ? 'No price available' : !thesisOk ? `Thesis needs ${THESIS_MIN} characters` : null;
   const pctText = (bps: number) => `${bps >= 0 ? '+' : ''}${(bps / 100).toFixed(2)}%`;
 
   return (
@@ -224,6 +227,17 @@ export function TradeWindow(props: TradeWindowProps) {
             )}
           </div>
 
+          {queueing && !state.ok ? (
+            <div className="border-b border-line bg-bg px-4 py-2.5" role="note">
+              <p className="text-xs">
+                <span className="font-medium">{props.sessionLabel} — queues for the open.</span>{' '}
+                <span className="text-muted">
+                  Fills at the opening price on <span className="tnum text-fg">{formatIST(props.nextOpen, { seconds: false })}</span>, like a broker&apos;s after-market order. The numbers below are estimates at the last price; the real ones are written at the fill. Cancel from Orders until then.
+                </span>
+              </p>
+            </div>
+          ) : null}
+
           {state.ok ? (
             <div className="flex flex-col gap-3 px-4 py-4">
               <p role="status" className="rounded-sm border border-profit/40 px-3 py-2 text-xs text-profit">
@@ -286,6 +300,27 @@ export function TradeWindow(props: TradeWindowProps) {
               <div className="flex flex-col gap-1.5 border-b border-line px-4 py-3">
                 {preview ? (
                   <>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="flex items-center gap-1.5 text-xs text-muted">
+                        Bid / Ask <span className="text-[10px]">(modelled)</span>
+                        <a
+                          href="/help/bid-ask"
+                          target="_blank"
+                          rel="noopener"
+                          aria-label="What bid, ask and spread mean (opens in a new tab)"
+                          title="What bid, ask and spread mean"
+                          className="inline-flex h-4 w-4 items-center justify-center rounded-sm border border-line text-[10px] leading-none hover:text-fg"
+                        >
+                          ?
+                        </a>
+                      </span>
+                      <span className="tnum text-xs">
+                        <span className={cx('text-buy', side === 'SELL' && 'font-semibold underline decoration-dotted underline-offset-2')} title="Where a market sell fills">{formatPaise(preview.book.bidPaise)}</span>
+                        <span className="text-muted"> / </span>
+                        <span className={cx('text-sell', side === 'BUY' && 'font-semibold underline decoration-dotted underline-offset-2')} title="Where a market buy fills">{formatPaise(preview.book.askPaise)}</span>
+                        <span className="text-muted"> · spread {formatPaise(preview.book.spreadPaise)}</span>
+                      </span>
+                    </div>
                     <Row label={`Fill price (LTP ${side === 'BUY' ? '+' : '−'} ${rates.slippageBps} bps, on the tick)`} value={formatPaise(preview.fill.fillPaise)} />
                     <Row label="Order value" value={formatPaise(preview.turnoverPaise)} />
                     <Row label="Slippage cost" value={formatPaise(preview.slippageCostPaise)} />
@@ -403,9 +438,9 @@ export function TradeWindow(props: TradeWindowProps) {
                 <div className="flex flex-col">
                   <span className="text-[11px] text-muted">Available</span>
                   <span className="tnum text-sm font-medium">{formatPaise(cashPaise)}</span>
-                  {blocked ? <span className="text-[11px] text-muted">{blocked}</span> : null}
+                  {blocked ? <span className="text-[11px] text-muted">{blocked}</span> : queueing ? <span className="text-[11px] text-muted">Fills at the open, {formatIST(props.nextOpen, { seconds: false })}</span> : null}
                 </div>
-                <Submit side={side} disabled={blocked !== null} label={side} />
+                <Submit side={side} disabled={blocked !== null} label={queueing ? `QUEUE ${side}` : side} />
               </div>
             </>
           )}

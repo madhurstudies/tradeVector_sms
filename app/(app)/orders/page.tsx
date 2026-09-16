@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { QueuedOrders } from '@/components/orders/queued-orders';
 import { Badge, Button, Card, EmptyState, Input } from '@/components/ui/primitives';
 import { requireUser } from '@/lib/auth/session';
 import { listOrders, type OrderRow } from '@/lib/db/queries/orders';
+import { getMarketClock } from '@/lib/market';
+import { listQueuedOrders } from '@/lib/trading/queue-order';
 import { ZERO, add, formatPaise, formatSignedPaise, fromDb, ratioBps, sub, type Paise } from '@/lib/money';
 import { formatIST } from '@/lib/time';
 import { hasFilters, parseHistoryFilters, type HistoryFilters } from '@/lib/trading/history-filters';
@@ -20,13 +23,16 @@ function StatusBadge({ status }: { status: string }) {
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
   const filters = parseHistoryFilters(await searchParams);
-  const rows = await listOrders(user.id, filters, LIMIT);
+  const [rows, queued, marketClock] = await Promise.all([listOrders(user.id, filters, LIMIT), listQueuedOrders(user.id, { status: 'all', limit: 30 }), getMarketClock()]);
+  const now = marketClock.now();
   const filled = rows.filter((r) => r.trade && r.charges);
   const totalCharges = filled.reduce<Paise>((n, r) => add(n, fromDb(r.charges!.totalPaise)), ZERO);
   const totalTurnover = filled.reduce<Paise>((n, r) => add(n, fromDb(r.trade!.turnoverPaise)), ZERO);
 
   return (
     <div className="flex flex-col gap-4">
+      <QueuedOrders rows={queued} acceptsOrders={marketClock.acceptsOrders(now)} tradingDay={marketClock.tradingDayIST()} />
+
       <Card title="Filter">
         <Filters filters={filters} />
       </Card>
@@ -186,7 +192,7 @@ function OrderRows({ row }: { row: OrderRow }) {
                     <Line label={order.side === 'BUY' ? 'Total debit' : 'Net credit'} value={formatPaise(order.side === 'BUY' ? add(fromDb(trade.turnoverPaise), fromDb(charges.totalPaise)) : sub(fromDb(trade.turnoverPaise), fromDb(charges.totalPaise)))} />
                   </div>
                   <p className="mt-1 text-[11px] text-muted">
-                    Quote {trade.quoteTime ? formatIST(trade.quoteTime) : '—'} · executed {formatIST(trade.executedAt)} · {trade.fillMethod}
+                    Quote {trade.quoteTime ? formatIST(trade.quoteTime) : '—'} · executed {formatIST(trade.executedAt)} · {trade.fillMethod === 'amo_open' ? 'queued after hours, filled at the open' : 'filled at the delayed LTP'}
                   </p>
                 </div>
               ) : (

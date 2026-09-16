@@ -9,7 +9,7 @@
 import { affordability, breakEvenPrice, calculateCharges, type Affordability } from '@/lib/charges/engine';
 import type { ChargeBreakdown, ChargeRates, Exchange, Product, Side } from '@/lib/charges/types';
 import { add, ratioBps, sub, type Paise } from '@/lib/money';
-import { fillPrice, slippageCost, type Fill } from './fill';
+import { fillPrice, modelledBook, slippageCost, type Fill, type ModelledBook } from './fill';
 
 export interface PreviewInput {
   side: Side;
@@ -34,6 +34,8 @@ export interface OrderPreview {
   breakEvenBps: number;
   chargesBps: number;
   affordability: Affordability;
+  /** Bid / ask as the slippage model implies them; the side this order takes is `fill.fillPaise`. */
+  book: ModelledBook;
 }
 
 export function buildOrderPreview(input: PreviewInput): OrderPreview {
@@ -60,5 +62,6 @@ export function buildOrderPreview(input: PreviewInput): OrderPreview {
     breakEvenBps: ratioBps(sub(breakEvenPaise, fill.fillPaise), fill.fillPaise),
     chargesBps: ratioBps(charges.totalPaise, charges.turnoverPaise),
     affordability: affordability(input.cashPaise, charges, input.side),
+    book: modelledBook(input.ltpPaise, input.rates.slippageBps),
   };
 }

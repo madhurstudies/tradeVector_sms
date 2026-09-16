@@ -1,0 +1,28 @@
+name: Fill queued orders at the open
+
+# Orders placed outside market hours wait in `queued_orders`; this fills them
+# at the session's opening price once the delayed feed shows it (~09:30 IST).
+# Two runs a day: the second catches a late feed or a late scheduler. Both
+# are no-ops when there is nothing queued, and the job exits at once on
+# weekends and holidays. See docs/deployment.md §3.
+
+on:
+  schedule:
+    - cron: '5 4 * * 1-5' # 09:35 IST, Mon–Fri
+    - cron: '5 5 * * 1-5' # 10:35 IST, Mon–Fri
+  workflow_dispatch:
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run job:fill-queued-orders
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

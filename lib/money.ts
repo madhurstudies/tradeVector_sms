@@ -223,6 +223,15 @@ export function toRupeeString(p: Paise): string {
   return `${negative ? '-' : ''}${whole}.${String(frac).padStart(2, '0')}`;
 }
 
+/**
+ * Rupees as a plain number — for a chart's price axis and nothing else. A
+ * float cannot carry money (Charter §10); this is a coordinate on a canvas.
+ * Never feed the result back into arithmetic.
+ */
+export function toRupeeNumber(p: Paise): number {
+  return p / 100;
+}
+
 export function formatPaiseBare(p: Paise): string {
   return (p / 100).toLocaleString('en-IN', {
     minimumFractionDigits: 2,
@@ -234,9 +243,4 @@ export function formatPaiseBare(p: Paise): string {
 export function formatSignedPaise(p: Paise): string {
   const sign = p > 0 ? '+' : p < 0 ? '-' : '';
   return `${sign}${formatPaise(abs(p))}`;
-}
-
-/** Plain rupees as a number. Display and charts only — never arithmetic. */
-export function toRupeeNumber(p: Paise): number {
-  return p / 100;
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 
+import { ChartLink } from '@/components/chart/chart-link';
 import { Badge, Button, Input, cx } from '@/components/ui/primitives';
 import type { SearchHit } from '@/app/(app)/watchlist/actions';
 
@@ -82,6 +83,7 @@ export function WatchlistSearch({ search, add, watched }: Props) {
                   <p className="truncate text-xs text-muted">{h.companyName}</p>
                   {h.reason ? <p className="text-[11px] text-muted">{h.reason}</p> : null}
                 </div>
+                <ChartLink instrumentId={h.id} symbol={h.symbol} className="h-8 w-8" />
                 <Button
                   type="button"
                   variant="ghost"

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { ChartFab } from '@/components/chart/chart-fab';
 import { DevBanner } from '@/components/dev-banner';
 import { Disclaimer } from '@/components/disclaimer';
 import { MarketStatus } from '@/components/market-status';
@@ -48,6 +49,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
       {/* Above the mobile tab bar, so it is never covered. */}
       <Disclaimer className="mb-16 md:mb-0" />
+
+      <ChartFab />
 
       <MobileNav />
     </div>
