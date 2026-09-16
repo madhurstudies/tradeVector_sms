@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { paise } from '@/lib/money';
 import { checkPlan, parseOrderInput, riskReward } from '@/lib/trading/order-input';
 
-function form(fields: Record<string, string>): FormData {
+function form(fields: Record<string, string>, mistakes: string[] = []): FormData {
   const fd = new FormData();
   for (const [k, v] of Object.entries(fields)) fd.set(k, v);
+  for (const m of mistakes) fd.append('mistakes', m);
   return fd;
 }
 
@@ -37,7 +38,18 @@ describe('parseOrderInput', () => {
       emotionPre: 'calm',
       plannedSl: 123_000,
       plannedTarget: 131_000,
+      mistakes: [],
+      lesson: null,
     });
+  });
+
+  it('collects exit-side mistakes (deduplicated) and a lesson', () => {
+    const r = parseOrderInput(form({ ...GOOD, side: 'SELL', lesson: '  Wait for the close, not the wick.  ' }, ['moved_sl', 'early_exit', 'moved_sl', '']));
+    expect(r.errors).toBeUndefined();
+    expect(r.data?.mistakes).toEqual(['moved_sl', 'early_exit']);
+    expect(r.data?.lesson).toBe('Wait for the close, not the wick.');
+    expect(parseOrderInput(form(GOOD, ['yolo'])).errors?.mistakes).toBeDefined();
+    expect(parseOrderInput(form({ ...GOOD, lesson: 'x'.repeat(501) })).errors?.lesson).toMatch(/under 500/);
   });
 
   it('treats blank optional fields as null, never as an error', () => {

@@ -11,9 +11,9 @@
  * by a withdrawal, never by editing the row.
  */
 
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 
-import { db, type Db } from '@/lib/db';
+import { db, type Db, type Tx } from '@/lib/db';
 import { fundTransactions, ledgerEntries } from '@/lib/db/schema';
 import { ZERO, add, fromDb, neg, sub, type Paise } from '@/lib/money';
 import { clock } from '@/lib/time';
@@ -25,6 +25,32 @@ export interface DepositInput {
   isSeedData?: boolean;
 }
 
+/**
+ * Serialise every cash movement for one user for the rest of the transaction.
+ *
+ * Locking the latest ledger row FOR UPDATE is not enough: a transaction that
+ * waits on that row wakes to the SAME row after the holder commits — the
+ * holder inserted new rows, it did not change the locked one — and computes
+ * from a stale balance. Two racing orders both filled from ₹5 lakh that
+ * covered one (tests/integration/orders-edge.test.ts). An advisory lock keyed
+ * on the user is released at commit and makes the next reader see the rows
+ * the previous writer left.
+ */
+export async function lockUserCash(tx: Tx, userId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
+}
+
+/** The latest running balance. Call after `lockUserCash` inside a transaction. */
+export async function readBalance(tx: Tx, userId: string): Promise<Paise> {
+  const [latest] = await tx
+    .select({ balanceAfter: ledgerEntries.balanceAfter })
+    .from(ledgerEntries)
+    .where(eq(ledgerEntries.userId, userId))
+    .orderBy(desc(ledgerEntries.id))
+    .limit(1);
+  return latest ? fromDb(latest.balanceAfter) : ZERO;
+}
+
 export interface DepositResult {
   fundTransactionId: number;
   ledgerEntryId: number;
@@ -32,9 +58,8 @@ export interface DepositResult {
 }
 
 /**
- * Credit virtual funds. Serialised per user by the transaction: the running
- * balance is read and written inside it, so two concurrent deposits cannot
- * both compute from the same starting balance.
+ * Credit virtual funds. Serialised per user by `lockUserCash`, so two
+ * concurrent deposits cannot both compute from the same starting balance.
  */
 export async function deposit(input: DepositInput, conn: Db = db): Promise<DepositResult> {
   if (input.amountPaise <= 0) {
@@ -42,15 +67,8 @@ export async function deposit(input: DepositInput, conn: Db = db): Promise<Depos
   }
 
   return conn.transaction(async (tx) => {
-    const [latest] = await tx
-      .select({ balanceAfter: ledgerEntries.balanceAfter })
-      .from(ledgerEntries)
-      .where(eq(ledgerEntries.userId, input.userId))
-      .orderBy(desc(ledgerEntries.id))
-      .limit(1)
-      .for('update');
-
-    const before = latest ? fromDb(latest.balanceAfter) : ZERO;
+    await lockUserCash(tx, input.userId);
+    const before = await readBalance(tx, input.userId);
     const after = add(before, input.amountPaise);
     const now = clock.now();
 
@@ -116,15 +134,8 @@ export async function withdraw(input: WithdrawInput, conn: Db = db): Promise<Dep
   }
 
   return conn.transaction(async (tx) => {
-    const [latest] = await tx
-      .select({ balanceAfter: ledgerEntries.balanceAfter })
-      .from(ledgerEntries)
-      .where(eq(ledgerEntries.userId, input.userId))
-      .orderBy(desc(ledgerEntries.id))
-      .limit(1)
-      .for('update');
-
-    const before = latest ? fromDb(latest.balanceAfter) : ZERO;
+    await lockUserCash(tx, input.userId);
+    const before = await readBalance(tx, input.userId);
     if (before < input.amountPaise) throw new InsufficientFundsError(before, input.amountPaise);
     const after = sub(before, input.amountPaise);
     const now = clock.now();

@@ -20,11 +20,12 @@
  *  - MIS is 1× in v0.1: a buy needs turnover plus charges in cash, like CNC.
  */
 
-import { desc, eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 
 import { hasDpBeenChargedToday } from '@/lib/charges/dp';
 import type { ChargeRates, Exchange, Product } from '@/lib/charges/types';
 import { db, type Db, type Tx } from '@/lib/db';
+import { lockUserCash, readBalance } from '@/lib/db/queries/funds';
 import { getOpenPosition } from '@/lib/db/queries/positions';
 import { chargeBreakdowns, journalEntries, ledgerEntries, orders, positions, trades, type Instrument } from '@/lib/db/schema';
 import { tradeability } from '@/lib/market/instrument-master';
@@ -46,6 +47,8 @@ export interface PlaceOrderRequest {
   quote: Quote;
   rates: ChargeRates;
   marketClock: MarketClock;
+  /** Seed script only: every row it writes is flagged so `wipeSeedData` and the health check can find it. */
+  isSeedData?: boolean;
 }
 
 export interface PlaceOrderDeps {
@@ -78,6 +81,7 @@ export type PlaceOrderResult =
 export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderDeps = {}): Promise<PlaceOrderResult> {
   const conn = deps.conn ?? db;
   const { input, instrument, quote, rates, marketClock } = req;
+  const isSeedData = req.isSeedData ?? false;
   const now = marketClock.now();
   const exchange = instrument.exchange as Exchange;
   const product: Product = input.product;
@@ -89,6 +93,9 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
   if (product === 'MIS' && !t.mis) return reject(t.reason ?? 'MIS is not permitted on this scrip', 'product');
   if (!marketClock.acceptsOrders(now)) {
     return reject('Market is closed — orders are accepted 09:15–15:30 IST on trading days');
+  }
+  if (!Number.isInteger(quote.ltpPaise) || quote.ltpPaise <= 0) {
+    return reject(`No usable price for ${instrument.symbol}; refusing to fill`);
   }
   if (quoteAgeSeconds(quote, now) > MAX_QUOTE_AGE_SEC) {
     return reject('The last price is over 30 minutes old; refusing to fill on a stale quote');
@@ -102,15 +109,9 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
     input.side === 'SELL' ? await hasDpBeenChargedToday({ userId: req.userId, instrumentId: instrument.id, tradingDayIST: tradingDay }) : false;
 
   return conn.transaction(async (tx) => {
-    // The balance lock: every cash movement for this user waits here.
-    const [latest] = await tx
-      .select({ balanceAfter: ledgerEntries.balanceAfter })
-      .from(ledgerEntries)
-      .where(eq(ledgerEntries.userId, req.userId))
-      .orderBy(desc(ledgerEntries.id))
-      .limit(1)
-      .for('update');
-    const cash = latest ? fromDb(latest.balanceAfter) : ZERO;
+    // Every cash movement for this user waits here, and reads a fresh balance after.
+    await lockUserCash(tx, req.userId);
+    const cash = await readBalance(tx, req.userId);
 
     const preview = buildOrderPreview({
       side: input.side,
@@ -156,20 +157,12 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
         status: 'FILLED',
         placedAt: now,
         resolvedAt: now,
+        isSeedData,
       })
       .returning({ id: orders.id });
     if (!order) throw new Error('Order insert returned no row');
 
-    await tx.insert(journalEntries).values({
-      orderId: order.id,
-      userId: req.userId,
-      thesis: input.thesis,
-      setupTag: input.setupTag,
-      conviction: input.conviction,
-      emotionPre: input.emotionPre,
-      lockedAt: now,
-      createdAt: now,
-    });
+    await tx.insert(journalEntries).values(journalRow(order.id, req, now));
 
     const fill = preview.fill.fillPaise;
     const charges = preview.charges;
@@ -208,6 +201,7 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
             plannedTargetPaise: input.plannedTarget,
             riskPerSharePaise: riskPerShare(fill, input.plannedSl),
             openedAt: now,
+            isSeedData,
           })
           .returning({ id: positions.id });
         if (!pos) throw new Error('Position insert returned no row');
@@ -257,6 +251,17 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
       if (closed) {
         positionStatus = 'CLOSED';
         realisedNetPnlPaise = netPnl;
+        // Charter §9: the entry's journal gets its "after" half when the trade is over.
+        if (legs.buyOrderIds.length > 0) {
+          await tx
+            .update(journalEntries)
+            .set({
+              emotionPost: input.emotionPre,
+              ...(input.mistakes.length > 0 ? { mistakes: input.mistakes } : {}),
+              ...(input.lesson ? { lesson: input.lesson } : {}),
+            })
+            .where(inArray(journalEntries.orderId, legs.buyOrderIds));
+        }
       }
     }
 
@@ -276,6 +281,7 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
         turnoverPaise: preview.turnoverPaise,
         executedAt: now,
         fillMethod: 'live_ltp',
+        isSeedData,
       })
       .returning({ id: trades.id });
     if (!trade) throw new Error('Trade insert returned no row');
@@ -312,6 +318,7 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
         referenceId: trade.id,
         description: label,
         createdAt: now,
+        isSeedData,
       },
       {
         userId: req.userId,
@@ -322,6 +329,7 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
         referenceId: trade.id,
         description: `Charges on ${label}`,
         createdAt: now,
+        isSeedData,
       },
     ]);
 
@@ -358,20 +366,28 @@ async function insertRejected(tx: Tx, req: PlaceOrderRequest, now: Date, reason:
       rejectionReason: reason,
       placedAt: now,
       resolvedAt: now,
+      isSeedData: req.isSeedData ?? false,
     })
     .returning({ id: orders.id });
   if (!order) throw new Error('Order insert returned no row');
-  await tx.insert(journalEntries).values({
-    orderId: order.id,
+  await tx.insert(journalEntries).values(journalRow(order.id, req, now));
+  return order.id;
+}
+
+function journalRow(orderId: number, req: PlaceOrderRequest, now: Date) {
+  return {
+    orderId,
     userId: req.userId,
     thesis: req.input.thesis,
     setupTag: req.input.setupTag,
     conviction: req.input.conviction,
     emotionPre: req.input.emotionPre,
+    mistakes: req.input.mistakes.length > 0 ? req.input.mistakes : null,
+    lesson: req.input.lesson,
     lockedAt: now,
     createdAt: now,
-  });
-  return order.id;
+    isSeedData: req.isSeedData ?? false,
+  };
 }
 
 function riskPerShare(entry: Paise, sl: Paise | null): Paise | null {
@@ -394,18 +410,20 @@ interface PositionLegs {
   boughtTurnover: Paise;
   soldQty: number;
   soldTurnover: Paise;
+  buyOrderIds: number[];
 }
 
 async function positionLegs(tx: Tx, positionId: number): Promise<PositionLegs> {
   const rows = await tx
-    .select({ quantity: trades.quantity, side: trades.side, turnoverPaise: trades.turnoverPaise })
+    .select({ quantity: trades.quantity, side: trades.side, turnoverPaise: trades.turnoverPaise, orderId: trades.orderId })
     .from(trades)
     .where(eq(trades.positionId, positionId));
-  const out: PositionLegs = { boughtQty: 0, boughtTurnover: ZERO, soldQty: 0, soldTurnover: ZERO };
+  const out: PositionLegs = { boughtQty: 0, boughtTurnover: ZERO, soldQty: 0, soldTurnover: ZERO, buyOrderIds: [] };
   for (const r of rows) {
     if (r.side === 'BUY') {
       out.boughtQty += r.quantity;
       out.boughtTurnover = add(out.boughtTurnover, fromDb(r.turnoverPaise));
+      out.buyOrderIds.push(r.orderId);
     } else {
       out.soldQty += r.quantity;
       out.soldTurnover = add(out.soldTurnover, fromDb(r.turnoverPaise));

@@ -7,6 +7,7 @@ import { getAccountSummary, getRecentLedger } from '@/lib/db/queries/account';
 import { getMarketClock } from '@/lib/market';
 import { ZERO, formatPaise, formatSignedPaise, fromDb, type Paise } from '@/lib/money';
 import { formatIST, istParts } from '@/lib/time';
+import { getOpenPositionsView, type OpenPositionsView } from '@/lib/trading/open-positions';
 
 export const metadata: Metadata = { title: 'Dashboard' };
 
@@ -16,10 +17,12 @@ export const dynamic = 'force-dynamic';
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  const [summary, ledger, marketClock] = await Promise.all([
+  const [summary, ledger, marketClock, mis, cnc] = await Promise.all([
     getAccountSummary(user.id),
     getRecentLedger(user.id),
     getMarketClock(),
+    getOpenPositionsView(user.id, 'MIS'),
+    getOpenPositionsView(user.id, 'CNC'),
   ]);
 
   const now = marketClock.now();
@@ -59,22 +62,26 @@ export default async function DashboardPage() {
       </Card>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="Positions">
-          {summary.openPositions === 0 ? (
+        <Card title="Positions" action={<Link href="/positions" className="text-[11px] text-buy hover:underline">All</Link>}>
+          {mis.rows.length === 0 ? (
             <EmptyState
               title="No open positions"
               body="Intraday (MIS) positions you open will appear here with live unrealised P&L."
             />
-          ) : null}
+          ) : (
+            <PositionList view={mis} />
+          )}
         </Card>
 
-        <Card title="Holdings">
-          {summary.openHoldings === 0 ? (
+        <Card title="Holdings" action={<Link href="/holdings" className="text-[11px] text-buy hover:underline">All</Link>}>
+          {cnc.rows.length === 0 ? (
             <EmptyState
               title="No holdings"
               body="Delivery (CNC) positions you open will appear here."
             />
-          ) : null}
+          ) : (
+            <PositionList view={cnc} />
+          )}
         </Card>
       </div>
 
@@ -146,14 +153,49 @@ export default async function DashboardPage() {
               thesis before it goes through.
             </li>
           </ol>
-          <p className="mt-3 border-t border-line pt-3 text-[11px] text-muted">
-            Trading is not wired up yet. This build covers accounts, sessions and the dashboard
-            shell.
-          </p>
         </Card>
       ) : null}
     </div>
   );
+}
+
+/** The first few rows, gross and net side by side; the full table is one click away. */
+function PositionList({ view }: { view: OpenPositionsView }) {
+  const shown = view.rows.slice(0, 5);
+  return (
+    <ul className="-my-1 divide-y divide-line text-xs">
+      {shown.map(({ position, instrument, mark }) => (
+        <li key={position.id} className="flex items-center justify-between gap-3 py-1.5">
+          <span>
+            <span className="font-medium text-fg">{instrument.symbol}</span>
+            <span className="tnum text-muted"> · {position.quantity} @ {formatPaise(fromDb(position.avgEntryPaise))}</span>
+          </span>
+          {mark ? (
+            <span className="tnum text-right">
+              <span className={toneClass(mark.unrealisedGrossPaise)}>{formatSignedPaise(mark.unrealisedGrossPaise)}</span>
+              <span className="text-muted"> · net {formatSignedPaise(mark.netIfClosedNowPaise)}</span>
+            </span>
+          ) : (
+            <span className="text-muted">no quote</span>
+          )}
+        </li>
+      ))}
+      {view.rows.length > shown.length ? <li className="py-1.5 text-muted">+{view.rows.length - shown.length} more</li> : null}
+      {shown.length > 1 ? (
+        <li className="flex items-center justify-between gap-3 py-1.5 font-medium">
+          <span className="text-muted">Total</span>
+          <span className="tnum">
+            <span className={toneClass(view.totals.unrealisedGrossPaise)}>{formatSignedPaise(view.totals.unrealisedGrossPaise)}</span>
+            <span className="text-muted"> · net {formatSignedPaise(view.totals.netIfClosedNowPaise)}</span>
+          </span>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+function toneClass(p: Paise): string {
+  return p > 0 ? 'text-profit' : p < 0 ? 'text-loss' : 'text-muted';
 }
 
 function toneOf(p: Paise): 'neutral' | 'profit' | 'loss' {

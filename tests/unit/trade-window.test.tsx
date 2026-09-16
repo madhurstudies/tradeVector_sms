@@ -93,6 +93,21 @@ describe('TradeWindow (Charter §13)', () => {
     expect(html).toMatch(/aria-checked="false"[^>]*disabled[^>]*title="BE series is trade-for-trade: delivery only"|title="BE series is trade-for-trade: delivery only"[^>]*disabled/);
   });
 
+  it('opened from a position row, it is a prefilled close with the exit-side journal', () => {
+    const html = renderToStaticMarkup(<TradeWindow {...props({ initialSide: 'SELL', initialProduct: 'MIS', initialQuantity: 100, held: { CNC: 0, MIS: 100 } })} />);
+    const t = text(html);
+    expect(html).toMatch(/name="quantity"[^>]*value="100"|value="100"[^>]*name="quantity"/);
+    expect(html).toMatch(/name="product" value="MIS"/);
+    expect(t).toContain('Exit reason');
+    expect(t).toContain('Feeling now');
+    expect(t).toContain('Mistakes, if any');
+    expect(t).toContain('moved sl');
+    expect(t).toContain('Lesson (optional)');
+    expect(t).not.toContain('Setup');
+    expect(t).toContain('Brokerage (0.03%, max ₹20)');
+    expect(t).toContain('STT (0.025%, sell)');
+  });
+
   it('with no quote, says so and cannot submit', () => {
     const html = renderToStaticMarkup(<TradeWindow {...props({ quote: null })} />);
     expect(text(html)).toContain('No price available for RELIANCE');

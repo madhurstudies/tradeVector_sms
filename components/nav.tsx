@@ -10,8 +10,8 @@ export const NAV_ITEMS = [
   { href: '/dashboard', label: 'Dashboard', short: 'Home', soon: false },
   { href: '/watchlist', label: 'Watchlist', short: 'Watch', soon: false },
   { href: '/orders', label: 'Orders', short: 'Orders', soon: false },
-  { href: '/positions', label: 'Positions', short: 'Pos', soon: true },
-  { href: '/holdings', label: 'Holdings', short: 'Hold', soon: true },
+  { href: '/positions', label: 'Positions', short: 'Pos', soon: false },
+  { href: '/holdings', label: 'Holdings', short: 'Hold', soon: false },
   { href: '/funds', label: 'Funds', short: 'Funds', soon: false },
 ] as const;
 

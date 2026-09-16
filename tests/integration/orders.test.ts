@@ -26,7 +26,7 @@ describe.skipIf(!HAS_TEST_DB)('placeMarketOrder', () => {
     broke = b!.id;
     const rows = await db.select({ id: instruments.id, symbol: instruments.symbol }).from(instruments).where(eq(instruments.exchange, 'NSE'));
     ids = Object.fromEntries(rows.map((r) => [r.symbol, r.id]));
-  }, 45_000);
+  }, 90_000);
 
   beforeEach(async () => {
     // Trading tables only; users, profiles, instruments and the opening deposits stay.
@@ -65,6 +65,8 @@ describe.skipIf(!HAS_TEST_DB)('placeMarketOrder', () => {
     emotionPre: 'calm' as const,
     plannedSl: null,
     plannedTarget: null,
+    mistakes: [] as never[],
+    lesson: null,
   });
 
   async function place(userId: string, symbol: string, ltp: number, input: Record<string, unknown>, at?: Date, deps?: Record<string, unknown>) {
@@ -314,10 +316,53 @@ describe.skipIf(!HAS_TEST_DB)('placeMarketOrder', () => {
     expect(end.orders).toBe(start.orders + 1); // only the CNC fill became an order
   });
 
+  it('a full close writes the exit journal and completes the entry journal (emotion_post, mistakes, lesson)', async () => {
+    const { db } = await import('@/lib/db');
+    const { journalEntries } = await import('@/lib/db/schema');
+    const { eq } = await import('drizzle-orm');
+
+    const entry = await place(funded, 'SBIN', 81_000, { quantity: 10, thesis: 'PSU bank momentum into results' });
+    const exit = await place(funded, 'SBIN', 81_000, {
+      side: 'SELL',
+      quantity: 10,
+      thesis: 'Nerves — closing flat before the number',
+      emotionPre: 'anxious',
+      mistakes: ['early_exit', 'no_plan'],
+      lesson: 'Decide the exit before the entry.',
+    });
+    expect(entry.status).toBe('FILLED');
+    expect(exit.status).toBe('FILLED');
+    if (entry.status !== 'FILLED' || exit.status !== 'FILLED') return;
+
+    const [exitJournal] = await db.select().from(journalEntries).where(eq(journalEntries.orderId, exit.orderId));
+    expect(exitJournal).toMatchObject({ thesis: 'Nerves — closing flat before the number', emotionPre: 'anxious', mistakes: ['early_exit', 'no_plan'], lesson: 'Decide the exit before the entry.' });
+
+    const [entryJournal] = await db.select().from(journalEntries).where(eq(journalEntries.orderId, entry.orderId));
+    expect(entryJournal).toMatchObject({ thesis: 'PSU bank momentum into results', emotionPre: 'calm', emotionPost: 'anxious', mistakes: ['early_exit', 'no_plan'], lesson: 'Decide the exit before the entry.' });
+  });
+
+  it('a partial exit leaves the entry journal’s after-half empty', async () => {
+    const { db } = await import('@/lib/db');
+    const { journalEntries } = await import('@/lib/db/schema');
+    const { eq } = await import('drizzle-orm');
+    const entry = await place(funded, 'HDFCBANK', 168_500, { quantity: 10 });
+    await place(funded, 'HDFCBANK', 168_500, { side: 'SELL', quantity: 4, mistakes: ['moved_sl'] });
+    if (entry.status !== 'FILLED') return;
+    const [j] = await db.select().from(journalEntries).where(eq(journalEntries.orderId, entry.orderId));
+    expect(j?.emotionPost).toBeNull();
+    expect(j?.mistakes).toBeNull();
+  });
+
   it('the seed can still wipe and re-run once seed users have traded (dev "reset database")', async () => {
     const { seedDatabase } = await import('@/lib/db/seed');
     await place(funded, 'RELIANCE', 125_750, { quantity: 1 });
     await expect(seedDatabase()).resolves.toBeDefined(); // charge_breakdowns → trades has no cascade
-    expect(await counts()).toMatchObject({ orders: 0, trades: 0, breakdowns: 0, positions: 0 });
-  }, 60_000);
+    // Only the seed's own positions remain (holdings@ ×2, intraday@ ×1), every one flagged.
+    const { db } = await import('@/lib/db');
+    const { orders } = await import('@/lib/db/schema');
+    const rows = await db.select({ seed: orders.isSeedData }).from(orders);
+    expect(rows).toHaveLength(3);
+    expect(rows.every((r) => r.seed)).toBe(true);
+    expect(await counts()).toMatchObject({ orders: 3, trades: 3, breakdowns: 3, positions: 3 });
+  }, 90_000);
 });

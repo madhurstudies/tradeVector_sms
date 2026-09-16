@@ -17,7 +17,12 @@ export type SetupTag = (typeof SETUP_TAGS)[number];
 export const EMOTIONS = ['calm', 'confident', 'fomo', 'anxious', 'bored', 'revenge'] as const;
 export type Emotion = (typeof EMOTIONS)[number];
 
+/** What went wrong, ticked at exit. Charter §9 `journal_entries.mistakes`. */
+export const MISTAKE_TAGS = ['moved_sl', 'oversized', 'no_plan', 'early_exit', 'late_exit', 'chased_entry', 'revenge', 'ignored_sl'] as const;
+export type MistakeTag = (typeof MISTAKE_TAGS)[number];
+
 export const MAX_QUANTITY = 1_000_000;
+export const LESSON_MAX = 500;
 export const THESIS_MIN = 10;
 export const THESIS_MAX = 1000;
 
@@ -78,6 +83,17 @@ export const orderInputSchema = z.object({
   emotionPre: optionalEnum(EMOTIONS),
   plannedSl: optionalRupees,
   plannedTarget: optionalRupees,
+  mistakes: z
+    .array(z.string().trim())
+    .transform((raw, ctx) => {
+      const tags = [...new Set(raw.filter((t) => t !== ''))];
+      if (tags.some((t) => !(MISTAKE_TAGS as readonly string[]).includes(t))) {
+        ctx.addIssue({ code: 'custom', message: 'Unknown mistake tag' });
+        return z.NEVER;
+      }
+      return tags as MistakeTag[];
+    }),
+  lesson: z.string().trim().max(LESSON_MAX, `Keep the lesson under ${LESSON_MAX} characters`).transform((v) => (v === '' ? null : v)),
 });
 
 export type OrderInput = z.infer<typeof orderInputSchema>;
@@ -89,13 +105,14 @@ export interface ParsedOrderInput {
   values: Record<string, string>;
 }
 
-const FIELDS = ['instrumentId', 'side', 'product', 'quantity', 'thesis', 'setupTag', 'conviction', 'emotionPre', 'plannedSl', 'plannedTarget'] as const;
+const FIELDS = ['instrumentId', 'side', 'product', 'quantity', 'thesis', 'setupTag', 'conviction', 'emotionPre', 'plannedSl', 'plannedTarget', 'lesson'] as const;
 
 export function parseOrderInput(formData: FormData): ParsedOrderInput {
   const values: Record<string, string> = {};
   for (const f of FIELDS) values[f] = String(formData.get(f) ?? '');
+  const mistakes = formData.getAll('mistakes').map((m) => String(m));
 
-  const result = orderInputSchema.safeParse(values);
+  const result = orderInputSchema.safeParse({ ...values, mistakes });
   if (result.success) return { data: result.data, values };
 
   const errors: Record<string, string> = {};

@@ -25,9 +25,12 @@ on. Month two exists.
 - **Sell-first MIS (short selling) and MIS leverage** land together
   (decision 23): margin = turnover ÷ multiplier, square-off penalty, the
   `positions.quantity < 0` convention.
-- **Exit-side journal** — `emotion_post`, `mistakes[]`, `lesson` on
-  `journal_entries` are still never written. The close flow (Week 3 Sun)
-  should ask for them.
+- **Auto square-off job at 15:20** (decision 26, ~6 h): close every open MIS
+  position at the day's last price with the ₹50 + GST penalty (Charter §4.4),
+  from `scripts/jobs/`. Until then `/positions` flags overnight MIS in red.
+- **Exit reason as a tag.** The SELL window captures the exit reason as free
+  text (`thesis` on the exit order); `positions.exit_reason` is always
+  `MANUAL`. Infer `SL_HIT` / `TP_HIT` when the fill is through the plan, or ask.
 - **Order modifications table** is unused: with market orders only there is
   nothing to modify. Wire it when limit/SL orders arrive (moving a stop must
   leave a row).

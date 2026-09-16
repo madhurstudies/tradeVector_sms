@@ -33,7 +33,7 @@ describe.skipIf(!HAS_TEST_DB)('placeOrderAction', () => {
     setClock('2026-09-16T12:30:00+05:30'); // a Wednesday, mid-session; fixture RELIANCE = ₹1,257.50
     const { invalidateMarketClock } = await import('@/lib/market');
     invalidateMarketClock();
-  }, 45_000);
+  }, 90_000);
 
   function form(over: Record<string, string> = {}): FormData {
     const fd = new FormData();

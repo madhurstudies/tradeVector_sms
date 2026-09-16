@@ -20,7 +20,7 @@ describe.skipIf(!HAS_TEST_DB)('watchlist', () => {
     otherId = o!.id;
     const rows = await db.select({ id: instruments.id, symbol: instruments.symbol }).from(instruments).where(eq(instruments.exchange, 'NSE'));
     ids = Object.fromEntries(rows.map((r) => [r.symbol, r.id]));
-  }, 45_000);
+  }, 90_000);
 
   it('adds (idempotently), orders, moves, and removes — scoped to the owner', async () => {
     const { addToWatchlist, listWatchlistItems, moveWatchlistItem, removeFromWatchlist, watchedInstrumentIds } = await import('@/lib/db/queries/watchlist');

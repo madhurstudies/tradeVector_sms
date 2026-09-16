@@ -12,7 +12,7 @@ describe.skipIf(!HAS_TEST_DB)('instrument master in the database', () => {
     await resetTestDb();
     const { seedDatabase } = await import('@/lib/db/seed');
     await seedDatabase();
-  }, 45_000);
+  }, 90_000);
 
   it('upserts both exchanges, keeps ids stable on re-run, deactivates what left, and searches by prefix', async () => {
     const { db } = await import('@/lib/db');

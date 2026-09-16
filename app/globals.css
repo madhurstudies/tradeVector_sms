@@ -77,4 +77,62 @@
     outline: 2px solid rgb(var(--buy));
     outline-offset: 2px;
   }
+
+  /*
+   * Pointer feedback. Tailwind 4's preflight leaves buttons with the default
+   * arrow; a trading UI is buttons all the way down, so every actionable
+   * control gets the hand, every disabled one the "no" sign, and presses
+   * register with a short transition and a one-pixel push.
+   */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='radio']:not(:disabled),
+  a[href],
+  summary,
+  label[for],
+  select:not(:disabled),
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled),
+  input[type='submit']:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  textarea:disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease,
+      opacity 120ms ease,
+      transform 80ms ease;
+  }
+
+  button:not(:disabled):active,
+  [role='button']:not([aria-disabled='true']):active {
+    transform: translateY(1px);
+  }
+
+  /* Bordered icon/utility buttons (↑ ↓ remove, ✕) brighten on hover without each needing classes. */
+  button.border-line:not(:disabled):hover {
+    border-color: rgb(var(--fg) / 0.5);
+    color: rgb(var(--fg));
+    background-color: rgb(var(--bg-inset));
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not(:disabled):hover,
+  textarea:not(:disabled):hover,
+  select:not(:disabled):hover {
+    border-color: rgb(var(--fg) / 0.4);
+  }
 }

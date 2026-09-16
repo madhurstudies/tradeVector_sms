@@ -43,6 +43,28 @@ describe.skipIf(!HAS_TEST_DB)('deposit', () => {
     expect(await getCashBalance(user.id)).toBe(10_050_000);
   });
 
+  it('concurrent deposits and a withdrawal serialise on the per-user lock; every running balance is consistent', async () => {
+    const { deposit, withdraw, getLedger } = await import('@/lib/db/queries/funds');
+    const { getCashBalance } = await import('@/lib/db/queries/account');
+    const { rupeesToPaise } = await import('@/lib/money');
+
+    const user = await makeUser('race@example.com');
+    await deposit({ userId: user.id, amountPaise: rupeesToPaise(1000) });
+    await Promise.all([
+      deposit({ userId: user.id, amountPaise: rupeesToPaise(100) }),
+      deposit({ userId: user.id, amountPaise: rupeesToPaise(200) }),
+      withdraw({ userId: user.id, amountPaise: rupeesToPaise(300) }),
+      deposit({ userId: user.id, amountPaise: rupeesToPaise(400) }),
+    ]);
+
+    expect(await getCashBalance(user.id)).toBe(rupeesToPaise(1400));
+    const ledger = (await getLedger(user.id)).reverse();
+    expect(ledger).toHaveLength(5);
+    for (let i = 1; i < ledger.length; i++) {
+      expect(ledger[i]!.balanceAfter).toBe(ledger[i - 1]!.balanceAfter + ledger[i]!.amountPaise);
+    }
+  });
+
   it('rejects a zero or negative amount before touching the database', async () => {
     const { deposit } = await import('@/lib/db/queries/funds');
     const { paise } = await import('@/lib/money');

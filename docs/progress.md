@@ -6,7 +6,7 @@ same commit as the work; a row that is not here did not happen.
 
 Legend: ✅ built and verified · 🔶 partial · ⬜ not started · ⏭ deferred (month 2+)
 
-Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–2 complete; Week 3 Mon–Thu (trade window + atomic placement) complete
+Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–3 complete: the trading loop works end to end
 
 ---
 
@@ -20,8 +20,8 @@ Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–2 complete; Wee
 | 4 | LTP fetch + cache, delayed badge | ✅ | `lib/market/yahoo.ts`, `lib/market/quotes.ts`, `components/quote-cell.tsx` | Yahoo `chart` endpoint (no crumb), prices in paise, `quoteTime` = exchange time; `price_cache` 60 s live / 6 h closed, stale row served if Yahoo fails; every price shows source time + age + DELAYED. 8 + 3 unit, 2 integration tests; live quote verified in the dev app |
 | 5 | Watchlist | ✅ | `lib/db/queries/watchlist.ts`, `app/(app)/watchlist/` | add (idempotent) / remove (owner-scoped) / move; search with debounce; auto-refresh every 60 s only while live and visible. 1 integration test; scenario `watchlist-search` ready |
 | 6 | Market order: buy / sell, CNC / MIS | ✅ | `lib/trading/`, `components/trade/`, `app/(app)/trade/actions.ts`, `app/(app)/orders/` | Charter §13 window from B/S on a watchlist row: live fill/charges/break-even from `buildOrderPreview` (the same function the server writes with), plan geometry + Risk:Reward, journal required. `placeMarketOrder` is one transaction (balance lock → order → journal → position → trade → charge snapshot → two ledger rows); refusals the account causes are kept as REJECTED rows with their reason. 28 unit (fill, input, preview, window render) + 12 integration tests (`orders.test.ts` incl. the rollback proof, `trade-action.test.ts` through the real action). Orders page lists every attempt |
-| 7 | Positions + Holdings views | ⬜ | placeholders | Week 3 Sat |
-| 8 | Manual close → realised P&L net of charges | 🔶 | `lib/trading/place-order.ts` | The engine half is done: a SELL closes (or partially closes) the open position, DP once per scrip per day, realised P&L allocated from the position's own trades so a full close reconciles with the ledger to the paisa (`orders.test.ts` "week-3 gate"). Sell works from the watchlist window today; the close-flow UI on positions/holdings is Week 3 Sat/Sun |
+| 7 | Positions + Holdings views | ✅ | `lib/trading/mark.ts`, `lib/trading/open-positions.ts`, `components/positions/positions-table.tsx`, `app/(app)/{positions,holdings}/` | Both screens mark every row to the cached LTP and show **two P&L columns**: the broker's (LTP − avg) × qty and "Net if closed now" — the lot sold at the LTP through the same fill/charge model an order uses, minus every charge already paid. Plan chips (SL/target with distance, breach badges), DP-paid-today, totals. MIS: square-off-window banner and a red "not squared off" state for positions left overnight. Dashboard cards list the same rows. 5 unit (`mark.test.ts`) + 2 integration (`positions.test.ts`); rendered in the dev app in five scenarios |
+| 8 | Manual close → realised P&L net of charges | ✅ | `lib/trading/place-order.ts`, Sell/Close on the position rows | Sell/Close opens the trade window on SELL with the product and quantity prefilled and the **exit-side journal** (exit reason required, feeling now, mistakes, lesson). A full close writes the exit journal, completes the entry journal (`emotion_post`, `mistakes`, `lesson`), closes the position with `r_multiple`, `trade_style`, `holding_period_sec`, and P&L allocated from the position's own trades so the ledger reconciles to the paisa. DP once per scrip per day. `orders.test.ts` (week-3 gate, partial exit, journal), `trade-action.test.ts` |
 | 9 | Funds: add / withdraw + ledger | ✅ | `lib/db/queries/funds.ts`, `app/(app)/funds/` | `withdraw()` with `FOR UPDATE`, no overdraft, signed ledger row; page with both forms and the append-only ledger. 4 + 1 integration tests; scenario `funds-add-withdraw` ready |
 | 10 | Journal capture at entry | ✅ | `lib/trading/order-input.ts`, trade window | Thesis (≥ 10 chars) blocks BUY/SELL; setup tag, conviction 1–5, feeling, planned SL + target (geometry checked against the price, Risk:Reward live); `locked_at` set at placement; `planned_sl`, `planned_target`, `risk_per_share` on the position for R-multiples. Kept even on REJECTED attempts |
 | 11 | Trade history table | ⬜ | — | Week 4 Mon |
@@ -84,10 +84,10 @@ Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–2 complete; Wee
 | Tue 29 | Live charge preview + break-even in the trade window | ✅ Done Wed 16. `lib/trading/preview.ts` — fill = LTP ± slippage rounded onto the scrip's tick against you (decisions 1, 3); charges on the fill turnover; TOTAL DEBIT / NET CREDIT; break-even on the same tick; "Short by …" before you submit; charges expanded the first 20 openings |
 | Wed 30 | Journal fields in the trade window | ✅ Done Wed 16. Thesis required (button disabled until 10 chars), setup, feeling, conviction ●●●○○, SL/target with % and Risk:Reward |
 | Thu 1 Oct | Order placement server action, atomic transaction, integration test | ✅ Done Wed 16. `placeMarketOrder` + `placeOrderAction`; `orders.test.ts` proves a crash before the ledger leaves zero rows; `trade-action.test.ts` drives the real server function |
-| Sat 3 | Positions + Holdings views, unrealised P&L, close flow | ⬜ — data is there: `listOpenPositions()`, `heldQuantities()` |
-| Sun 4 | Exit path: realised P&L net of charges, DP day-aggregation, ledger | 🔶 Engine half done Wed 16: SELL closes the position with exact P&L and DP once per day (`orders.test.ts`). Left: the close button on the views, exit-side journal (`emotion_post`, `mistakes`, `lesson`) |
+| Sat 3 | Positions + Holdings views, unrealised P&L, close flow | ✅ Done Wed 16 Sep. Two P&L columns (gross and net-if-closed), plan chips, totals, Sell/Close per row into the prefilled window; MIS square-off and overnight warnings; dashboard cards |
+| Sun 4 | Exit path: realised P&L net of charges, DP day-aggregation, ledger | ✅ Done Wed 16. Exit-side journal on the SELL window; full close completes the entry journal; seed users `holdings@local` / `intraday@local` hold positions placed through the real path. What is NOT here: auto square-off at 15:20 (decision 26 — the page shouts instead) |
 
-**Week 3 half-gate — place a buy from the window, charge preview equals the hand calculation, thesis required, order + ledger recorded:** ✅ met Wed 16 Sep. The full gate (see it in holdings, close it from there) needs Sat/Sun's views; the numbers behind it already reconcile in `orders.test.ts`.
+**Week 3 gate — place a buy, see it in holdings, close it from there, net P&L matches a hand calculation:** ✅ met Wed 16 Sep, eighteen days early. Hand check for the `holdings-sell-net-pnl` scenario: 50 RELIANCE bought at ₹1,258.15 (₹74.35 charges), LTP ₹1,300 → sell fills ₹1,299.35, proceeds ₹64,967.50, exit charges ₹82.76 (STT ₹65, exchange ₹1.99, SEBI ₹0.06, GST ₹0.37, DP ₹15.34) → net **+₹1,902.89**; the Holdings row shows exactly that as "Net if closed now", and closing it moves cash by exactly that.
 
 ### Week 4 · Record & ship
 
@@ -117,14 +117,14 @@ Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–2 complete; Wee
 - [x] I can add virtual funds
 - [x] I can place a buy order and the charge preview matches my hand calculation (`preview.test.ts`, `trade-window.test.tsx`: 50 × ₹1,257.50 → fill ₹1,258.15, charges ₹74.35, debit ₹62,981.85)
 - [x] I am required to write a thesis before the order goes through (button disabled; schema rejects < 10 chars; `order-input.test.ts`)
-- [ ] The position appears in holdings or positions ← *row exists (dashboard counts it); views are Week 3 Sat*
-- [ ] I can close it and the net P&L is correct to the paisa, DP included ← *works from the watchlist window and reconciles in `orders.test.ts`; the close button on the views is Sat/Sun*
+- [x] The position appears in holdings or positions (`/holdings`, `/positions`, dashboard cards; `positions.test.ts`)
+- [x] I can close it and the net P&L is correct to the paisa, DP included (Sell/Close on the row; `orders.test.ts` asserts closing cash − opening cash = net P&L; DP ₹15.34 once per scrip per day)
 - [ ] The trade appears in history with a full charge breakdown
 - [ ] I can export a CSV that opens cleanly in Google Sheets
 - [x] `npm run verify` passes
 - [ ] A `pg_dump` backup has run at least once
 
-**7 of 12.** Weeks 1–2 and the first half of week 3 done by sprint day 3; the positions/holdings views and the close flow are next.
+**9 of 12.** Weeks 1–3 done by sprint day 3. Left: trade history with charge breakdown, CSV export, a `pg_dump` run (week 4 + buffer).
 
 ---
 
@@ -168,9 +168,9 @@ contract note with several small trades (`docs/reference-materials.md` §1).
 
 | Suite | Count | Runs | Time |
 |---|---|---|---|
-| Unit (`npm run test:unit`) | 262 | offline, every `verify`, CI | ~4 s |
-| Integration (`npm run test:integration`) | 42 | against the Neon `test` branch, `verify:full` | ~2.5 min (network) |
-| **Total** | **304** | | |
+| Unit (`npm run test:unit`) | 269 | offline, every `verify`, CI | ~4 s |
+| Integration (`npm run test:integration`) | 57 | against the Neon `test` branch, `verify:full` | ~4.5 min (network; a full reseed is ~40 s there) |
+| **Total** | **326** | | |
 
 | Area | Unit | Integration |
 |---|---|---|
@@ -181,10 +181,11 @@ contract note with several small trades (`docs/reference-materials.md` §1).
 | `lib/env.ts` guards | 6 | — |
 | `lib/dev/` (state, guards, scenarios) | 28 | 4 |
 | Auth validation + argon2 | 18 | 4 |
-| Funds (`deposit`, `withdraw`) | — | 7 |
+| Funds (`deposit`, `withdraw`, concurrent movements on the per-user lock) | — | 8 |
 | Instruments, quotes, watchlist, holidays | 34 | 7 |
-| Trading: fill, order input, preview, trade window render | 35 | — |
-| Trading: `placeMarketOrder`, `placeOrderAction` | — | 12 |
+| Trading: fill, order input, preview, mark, trade window render | 42 | — |
+| Trading: `placeMarketOrder`, `placeOrderAction`, seeded positions view | — | 17 |
+| Trading edge cases (`orders-edge.test.ts`): racing orders on the cash lock, session boundaries to the second, holiday, 30-min quote boundary, zero price, delisted/BSE-X refusals, BSE charges, 1-paisa tick, DP across NSE/BSE twins and across days, add-after-partial-exit allocation, negative R | — | 11 |
 | Provider fixture | 5 | — |
 
 ---

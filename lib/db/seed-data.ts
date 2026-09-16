@@ -8,21 +8,37 @@
 /** The one password every seed user shares. Development only. */
 export const SEED_PASSWORD = 'tradevector-dev-password';
 
+/**
+ * A position a seed user already holds. Placed through `placeMarketOrder`
+ * at `SEED_TRADE_TIME` with the fixture price, so the rows are exactly what
+ * the real code writes — never hand-typed.
+ */
+export interface SeedPosition {
+  symbol: SeedSymbol;
+  product: 'CNC' | 'MIS';
+  quantity: number;
+  thesis: string;
+  /** Rupees, optional: the plan captured at entry. */
+  plannedSl?: number;
+  plannedTarget?: number;
+}
+
 export interface SeedUser {
   email: string;
   displayName: string;
   /** Opening deposit, in rupees. 0 means no deposit at all. */
   depositRupees: number;
   note: string;
+  positions?: readonly SeedPosition[];
 }
+
+/** When every seeded trade happened: a Tuesday, mid-session — the `midSession` preset. */
+export const SEED_TRADE_TIME = '2026-09-15T12:30:00+05:30';
 
 /**
  * Each user represents a *state you need to test against*, not a person.
- *
- * The states that need positions and trades (intraday@, holdings@, bracket@,
- * analytics@, split@) arrive with the trading engine in week 3 — seeding
- * positions before the order path exists would mean writing rows by hand that
- * the real code would never produce.
+ * The ones with `positions` exist for the Positions/Holdings screens and the
+ * close flow; bracket@, analytics@ and split@ wait for their features.
  */
 export const SEED_USERS = [
   {
@@ -48,6 +64,23 @@ export const SEED_USERS = [
     displayName: 'Broke Account',
     depositRupees: 500,
     note: 'Insufficient-funds rejection',
+  },
+  {
+    email: 'holdings@local',
+    displayName: 'Holdings Account',
+    depositRupees: 500_000,
+    note: 'Two CNC holdings: Holdings screen, sell flow, DP once per day',
+    positions: [
+      { symbol: 'RELIANCE', product: 'CNC', quantity: 50, thesis: 'Breakout above 1250 resistance on volume', plannedSl: 1230, plannedTarget: 1310 },
+      { symbol: 'TCS', product: 'CNC', quantity: 10, thesis: 'Accumulating quality IT on the dip' },
+    ],
+  },
+  {
+    email: 'intraday@local',
+    displayName: 'Intraday Account',
+    depositRupees: 500_000,
+    note: 'One open MIS position: Positions screen, square-off warning',
+    positions: [{ symbol: 'ITC', product: 'MIS', quantity: 100, thesis: 'Scalping the 435 range; out by 15:15', plannedSl: 431, plannedTarget: 441 }],
   },
 ] as const satisfies readonly SeedUser[];
 

@@ -37,7 +37,7 @@ describe.skipIf(!HAS_TEST_DB)('getQuotesFor — the price_cache layer', () => {
     await upsertInstruments([{ symbol: 'RELIANCE', exchange: 'BSE', yahooSymbol: 'RELIANCE.BO', isin: 'INE002A01018', companyName: 'Reliance Industries Ltd', series: 'A', lotSize: 1 }], new Date('2026-09-16T04:00:00Z'));
     const rows = await db.select({ id: instruments.id, symbol: instruments.symbol, exchange: instruments.exchange }).from(instruments);
     ids = Object.fromEntries(rows.map((r) => [`${r.symbol}:${r.exchange}`, r.id]));
-  }, 45_000);
+  }, 90_000);
 
   it('fetches misses, groups by exchange, serves cache while fresh, refetches when stale, keeps a stale row on failure', async () => {
     const { getQuotesFor } = await import('@/lib/market/quotes');

@@ -25,11 +25,16 @@ import {
   watchlistItems,
   watchlists,
 } from '@/lib/db/schema';
-import { SEED_INSTRUMENTS, SEED_PASSWORD, SEED_USERS } from '@/lib/db/seed-data';
+import { getActiveRates } from '@/lib/charges/profile';
+import { getInstrumentById } from '@/lib/db/queries/instruments';
+import { DEFAULT_FIXTURE_PRICES, SEED_INSTRUMENTS, SEED_PASSWORD, SEED_TRADE_TIME, SEED_USERS, type SeedPosition, type SeedUser } from '@/lib/db/seed-data';
 import { invalidateMarketClock } from '@/lib/market';
 import { syncHolidays } from '@/lib/market/holidays';
-import { rupeesToPaise } from '@/lib/money';
+import { MarketClock } from '@/lib/market/market-clock';
+import { paise, rupeesToPaise } from '@/lib/money';
+import { placeMarketOrder } from '@/lib/trading/place-order';
 import { clock } from '@/lib/time';
+import { FixedClock } from '@/lib/time/clock';
 
 export interface SeedReport {
   holidays: number;
@@ -85,9 +90,13 @@ async function seedUsers(): Promise<SeedReport['users']> {
     .where(eq(instruments.symbol, 'RELIANCE'))
     .limit(1);
 
-  const report: SeedReport['users'] = [];
+  // Users are independent of one another; their steps are not. Seeding them
+  // concurrently turns ~120 sequential Neon round trips into ~25.
+  return Promise.all((SEED_USERS as readonly SeedUser[]).map((spec) => seedUser(spec, passwordHash, firstInstrument?.id ?? null)));
+}
 
-  for (const spec of SEED_USERS) {
+async function seedUser(spec: SeedUser, passwordHash: string, firstInstrumentId: number | null): Promise<SeedReport['users'][number]> {
+  {
     const user = await createUser({
       email: spec.email,
       displayName: spec.displayName,
@@ -105,7 +114,7 @@ async function seedUsers(): Promise<SeedReport['users']> {
     }
 
     // Give the default watchlist one instrument so it is not an empty shell.
-    if (firstInstrument) {
+    if (firstInstrumentId !== null) {
       const [list] = await db
         .select({ id: watchlists.id })
         .from(watchlists)
@@ -117,7 +126,7 @@ async function seedUsers(): Promise<SeedReport['users']> {
           .insert(watchlistItems)
           .values({
             watchlistId: list.id,
-            instrumentId: firstInstrument.id,
+            instrumentId: firstInstrumentId,
             sortOrder: 0,
             isSeedData: true,
             addedAt: clock.now(),
@@ -126,17 +135,69 @@ async function seedUsers(): Promise<SeedReport['users']> {
       }
     }
 
-    report.push({ email: spec.email, note: spec.note });
-  }
+    if (spec.positions) await seedPositions(user.id, spec.positions);
 
-  return report;
+    return { email: spec.email, note: spec.note };
+  }
+}
+
+/**
+ * Positions come from the real order path, not INSERTs: a fixed mid-session
+ * clock, the fixture price as the quote, the user's own charge profile. What
+ * the Positions screen then shows is exactly what a live trade would leave.
+ */
+async function seedPositions(userId: string, specs: readonly SeedPosition[]): Promise<void> {
+  const at = new Date(SEED_TRADE_TIME);
+  const marketClock = new MarketClock(new FixedClock(at), new Set());
+  const rates = await getActiveRates(userId);
+
+  for (const spec of specs) {
+    const [row] = await db.select({ id: instruments.id }).from(instruments).where(eq(instruments.symbol, spec.symbol)).limit(1);
+    const instrument = row ? await getInstrumentById(row.id) : null;
+    if (!instrument) throw new Error(`Seed position needs instrument ${spec.symbol}`);
+    const ltp = paise(DEFAULT_FIXTURE_PRICES[spec.symbol]);
+
+    const result = await placeMarketOrder({
+      userId,
+      instrument,
+      rates,
+      marketClock,
+      isSeedData: true,
+      quote: {
+        symbol: spec.symbol,
+        exchange: 'NSE',
+        ltpPaise: ltp,
+        prevClosePaise: ltp,
+        dayOpenPaise: null,
+        dayHighPaise: null,
+        dayLowPaise: null,
+        volume: null,
+        quoteTime: new Date(at.getTime() - 15 * 60 * 1000),
+        source: 'seed',
+      },
+      input: {
+        instrumentId: instrument.id,
+        side: 'BUY',
+        product: spec.product,
+        quantity: spec.quantity,
+        thesis: spec.thesis,
+        setupTag: null,
+        conviction: 3,
+        emotionPre: 'calm',
+        plannedSl: spec.plannedSl === undefined ? null : rupeesToPaise(spec.plannedSl),
+        plannedTarget: spec.plannedTarget === undefined ? null : rupeesToPaise(spec.plannedTarget),
+        mistakes: [],
+        lesson: null,
+      },
+    });
+    if (result.status !== 'FILLED') throw new Error(`Seed position ${spec.symbol} for ${userId} was rejected: ${result.reason}`);
+  }
 }
 
 /** Wipe and re-seed. Idempotent: running twice gives the same world. */
 export async function seedDatabase(): Promise<SeedReport> {
   await wipeSeedData();
-  const holidays = await seedHolidays();
   const instrumentCount = await seedInstruments();
-  const seededUsers = await seedUsers();
+  const [holidays, seededUsers] = await Promise.all([seedHolidays(), seedUsers()]);
   return { holidays, instruments: instrumentCount, users: seededUsers };
 }

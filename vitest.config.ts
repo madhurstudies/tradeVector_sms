@@ -41,8 +41,9 @@ export default defineConfig({
           fileParallelism: false,
           // Network-bound: one Neon round trip per query, ~50–150 ms each. A
           // full reseed in a hook is ~40 round trips plus an argon2 hash.
-          testTimeout: 30_000,
-          hookTimeout: 45_000,
+          // A cold Neon compute adds ~5 s to the first query; a full reseed is ~40 s there.
+          testTimeout: 60_000,
+          hookTimeout: 90_000,
         },
         resolve: { alias: { '@': import.meta.dirname } },
       },

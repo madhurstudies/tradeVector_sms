@@ -152,8 +152,8 @@ and asserts the same world both times — the idempotency contract.
 |---|---|
 | Clock presets | Freeze time at one of `TIME_PRESETS` (`lib/time/presets.ts`). **system** returns to the real clock. |
 | advance | Move the frozen clock. If it was the system clock, this freezes it at now + Δ — you asked to move time, so time becomes yours. **next trading day** jumps to 09:15 IST on the next weekday (holidays are not skipped; the badge shows them). |
-| User | Which seed account you are. **none** = no dev user: the real Auth.js login path, for testing the form itself. |
-| Data | Which `QuoteProvider` is live. Only `fixture` exists until week 2. |
+| User | Which seed account you are. **none** = no dev user: the real Auth.js login path, for testing the form itself. `holdings@local` already holds 50 RELIANCE + 10 TCS (CNC) and `intraday@local` 100 ITC (MIS) — placed by the seed through `placeMarketOrder` at the `midSession` instant, so the rows are exactly what a live buy leaves (`lib/db/seed-data.ts`). |
+| Data | Which `QuoteProvider` is live: `fixture` (prices below) or `yahoo` (real, delayed). |
 | Cash | Deposit into the current dev user through `lib/db/queries/funds.ts` — the same write path the Funds page will use, so a dev-tools deposit is indistinguishable from a real one. |
 | clear state | Delete `.dev-state.json`. Back to whatever the env vars say (`npm run dev:market` still works). |
 | reset db | Wipe every `is_seed_data = true` row and reseed. Asks first. Refuses if the database holds any non-seed user — see §7. |

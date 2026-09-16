@@ -10,7 +10,7 @@ import type { ChargeRates, Exchange, Product, Side } from '@/lib/charges/types';
 import { quoteAgeSeconds, type Quote } from '@/lib/market/provider';
 import { formatPaise, formatSignedPaise, parseRupees, ratioBps, sub, type Paise } from '@/lib/money';
 import { formatISTTime } from '@/lib/time/ist';
-import { EMOTIONS, SETUP_TAGS, THESIS_MIN, checkPlan, riskReward } from '@/lib/trading/order-input';
+import { EMOTIONS, MISTAKE_TAGS, SETUP_TAGS, THESIS_MIN, checkPlan, riskReward } from '@/lib/trading/order-input';
 import { buildOrderPreview } from '@/lib/trading/preview';
 
 export interface TradeInstrument {
@@ -36,6 +36,9 @@ export interface TradeWindowProps {
   sessionLabel: string;
   now: Date;
   initialSide: Side;
+  /** Opening from a position row: its product and quantity, so the close is one click. */
+  initialProduct?: Product;
+  initialQuantity?: number;
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   onClose: () => void;
 }
@@ -103,8 +106,8 @@ export function TradeWindow(props: TradeWindowProps) {
   const { instrument, quote, rates, cashPaise, held, dpAlreadyChargedToday, acceptsOrders, now, onClose } = props;
   const [state, formAction] = useActionState(props.action, EMPTY_FORM_STATE);
   const [side, setSide] = useState<Side>(props.initialSide);
-  const [product, setProduct] = useState<Product>('CNC');
-  const [qtyText, setQtyText] = useState(state.values?.quantity ?? '1');
+  const [product, setProduct] = useState<Product>(props.initialProduct ?? 'CNC');
+  const [qtyText, setQtyText] = useState(state.values?.quantity ?? String(props.initialQuantity ?? 1));
   const [slText, setSlText] = useState('');
   const [targetText, setTargetText] = useState('');
   const [thesis, setThesis] = useState('');
@@ -309,10 +312,10 @@ export function TradeWindow(props: TradeWindowProps) {
                 )}
               </div>
 
-              {/* Journal */}
+              {/* Journal — the entry half on a buy, the exit half on a sell */}
               <div className="flex flex-col gap-2 border-b border-line px-4 py-3">
                 <label htmlFor="tw-thesis" className="flex items-baseline justify-between text-xs text-muted">
-                  <span>Thesis <span className="text-loss">(required)</span></span>
+                  <span>{side === 'BUY' ? 'Thesis' : 'Exit reason'} <span className="text-loss">(required)</span></span>
                   <span className="tnum text-[11px]">{thesis.trim().length}/{THESIS_MIN}+</span>
                 </label>
                 <textarea
@@ -321,23 +324,25 @@ export function TradeWindow(props: TradeWindowProps) {
                   rows={2}
                   value={thesis}
                   onChange={(e) => setThesis(e.target.value)}
-                  placeholder="Why this trade, why now. Locked when the order is placed."
+                  placeholder={side === 'BUY' ? 'Why this trade, why now. Locked when the order is placed.' : 'Why now — target met, stop hit, thesis broken, or just nerves?'}
                   className="w-full rounded-sm border border-line bg-bg px-3 py-2 text-sm text-fg placeholder:text-muted/70 focus:border-buy focus:outline-none"
                   aria-invalid={Boolean(state.errors?.thesis)}
                 />
                 {state.errors?.thesis ? <p className="text-xs text-loss">{state.errors.thesis}</p> : null}
                 <div className="grid grid-cols-2 gap-2">
+                  {side === 'BUY' ? (
+                    <label className="flex flex-col gap-1 text-xs text-muted">
+                      Setup
+                      <select name="setupTag" defaultValue="" className="h-9 rounded-sm border border-line bg-bg px-2 text-sm text-fg">
+                        <option value="">—</option>
+                        {SETUP_TAGS.map((t) => (
+                          <option key={t} value={t}>{t}</option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
                   <label className="flex flex-col gap-1 text-xs text-muted">
-                    Setup
-                    <select name="setupTag" defaultValue="" className="h-9 rounded-sm border border-line bg-bg px-2 text-sm text-fg">
-                      <option value="">—</option>
-                      {SETUP_TAGS.map((t) => (
-                        <option key={t} value={t}>{t}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs text-muted">
-                    Feeling
+                    {side === 'BUY' ? 'Feeling' : 'Feeling now'}
                     <select name="emotionPre" defaultValue="" className="h-9 rounded-sm border border-line bg-bg px-2 text-sm text-fg">
                       <option value="">—</option>
                       {EMOTIONS.map((t) => (
@@ -346,7 +351,24 @@ export function TradeWindow(props: TradeWindowProps) {
                     </select>
                   </label>
                 </div>
-                <div className="flex items-center gap-2 text-xs text-muted">
+                {side === 'SELL' ? (
+                  <>
+                    <fieldset className="flex flex-col gap-1 text-xs text-muted">
+                      <legend className="mb-1">Mistakes, if any</legend>
+                      <div className="flex flex-wrap gap-x-3 gap-y-1">
+                        {MISTAKE_TAGS.map((t) => (
+                          <label key={t} className="flex items-center gap-1">
+                            <input type="checkbox" name="mistakes" value={t} className="h-3.5 w-3.5 accent-fg" />
+                            {t.replace('_', ' ')}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                    <label htmlFor="tw-lesson" className="text-xs text-muted">Lesson (optional)</label>
+                    <Input id="tw-lesson" name="lesson" maxLength={500} placeholder="One line you want to remember" className="h-9" />
+                  </>
+                ) : null}
+                <div className={cx('flex items-center gap-2 text-xs text-muted', side === 'SELL' && 'hidden')}>
                   <span>Conviction</span>
                   <div className="flex gap-1" role="radiogroup" aria-label="Conviction 1 to 5">
                     {[1, 2, 3, 4, 5].map((n) => (
