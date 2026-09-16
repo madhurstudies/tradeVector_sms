@@ -44,6 +44,7 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
 - Verify:         `npm run verify`  (typecheck + lint + unit tests — offline, <10 s)
 - Verify + DB:    `npm run verify:full`  (adds integration tests against the Neon `test` branch — run before committing anything that touches the database)
 - Test only:      `npm run test` (all) · `npm run test:unit` · `npm run test:integration`
+- End to end:     `npm run test:e2e`  (Playwright + Chromium, real browser against `next dev` on :3100 and the Neon `test` branch; ~1 min; not in CI — run before a release)
 - Reset local DB: `npm run db:reset`
 - Migrate:        `npx drizzle-kit push`
 

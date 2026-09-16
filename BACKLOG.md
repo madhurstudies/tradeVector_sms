@@ -14,7 +14,7 @@ on. Month two exists.
 - Corporate actions handling
 - Auto square-off job
 - `ReplayProvider` + `ScaledClock` wiring
-- Playwright E2E
+- Playwright E2E — DONE 16 Sep (5 tests, local only; CI wiring is the item below)
 - Full dev toolbar
 
 ## Noticed while building the trade window and order placement
@@ -34,11 +34,9 @@ on. Month two exists.
 - **Order modifications table** is unused: with market orders only there is
   nothing to modify. Wire it when limit/SL orders arrive (moving a stop must
   leave a row).
-- **Server action over plain HTTP.** The React form-action wire encoding
-  (`$ACTION_REF_*`, `$ACTION_*:n`) could not be reproduced with curl in a
-  reasonable time; the action is tested by calling it directly with FormData
-  (`tests/integration/trade-action.test.ts`). A Playwright smoke test would
-  close the last gap between the button and the transaction.
+- **Run the Playwright suite in CI** once a `TEST_DATABASE_URL` secret and
+  a cached Chromium are worth the extra minute per push. Today it runs
+  locally before a release (`npm run test:e2e`).
 - **Charges-expanded counter** lives in `localStorage` (`tv.chargesSeen`);
   Charter §13 says "first 20 times". Move to `users` if it should survive
   a new browser.

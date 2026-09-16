@@ -29,7 +29,8 @@
     "job:sync-instruments": "tsx scripts/jobs/sync-instruments.ts",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "verify:full": "npm run typecheck && npm run lint && npm run test"
+    "verify:full": "npm run typecheck && npm run lint && npm run test",
+    "test:e2e": "playwright test"
   },
   "repository": {
     "type": "git",
@@ -51,6 +52,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^26.5.1",
     "@types/react": "^19.3.0",

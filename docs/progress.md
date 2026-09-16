@@ -28,8 +28,8 @@ Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–4 complete; buf
 | 12 | CSV export | ✅ | `lib/export/`, `app/api/export/[dataset]/route.ts`, `app/(app)/export/` | `trades.csv`, `positions.csv`, `ledger.csv`, `journal.csv` — RFC 4180, CRLF, UTF-8 BOM, money as `1258.15`, IST timestamps in `*_ist` columns, formula-injection neutralised; session-gated route (401 without a session, never a redirect). 10 unit + 1 route-level integration test; scenario `export-csv` |
 | 13 | Settings → charge profile + DP toggle | ✅ | `app/(app)/settings/charges/`, `lib/charges/profile-input.ts`, `createProfileVersion()` | Rates typed as the percentages the broker publishes, converted to bps by decimal shift (exact: 0.00297% → 0.297 bps); DP amount/GST/enabled, slippage; every save is a NEW profile version and the old one is deactivated, so earlier fills keep the version they snapshotted (tested end to end: v1 fill, edit, v2 fill, v1 row untouched). The page recomputes the charter's ₹82.72 reference round trip with the active profile. 7 unit + 2 integration tests; scenario `settings-charge-profile` |
 | 14 | Dark / light theme | ✅ | `components/theme-toggle.tsx` | light / dark / system, no flash |
-| 15 | Responsive to 380 px | 🔶 | app shell, `components/trade/trade-window.tsx` | Bottom tab bar (7 tabs), watchlist rows wrap, trade window is a bottom sheet under `md`, every table scrolls horizontally with a min width. **Not verified in a real phone browser** — no browser in this environment; do the 380 px / split-screen pass by hand |
-| 16 | PWA installable | ✅ | `app/manifest.ts`, `public/sw.js`, `components/pwa/register-sw.tsx`, `app/offline/` | Service worker registered in production builds only: hashed static assets cache-first, navigations network-first with `/offline` as the fallback, `/api` `/dev` and non-GET never cached. Loading skeleton, in-shell error boundary, not-found. `service-worker.test.ts` parses the worker and pins its routing rules. **Install prompt not exercised on a device** |
+| 15 | Responsive to 380 px | ✅ | app shell, `components/trade/trade-window.tsx` | Bottom tab bar (7 tabs), watchlist rows wrap, trade window is a bottom sheet under `md`, tables scroll horizontally; header keeps to one line (theme toggle moves to Settings under `md`). Verified in headless Chromium at 380 × 700: dashboard, watchlist, holdings, the sell window. Still worth one look on your actual phone |
+| 16 | PWA installable | ✅ | `app/manifest.ts`, `public/sw.js`, `components/pwa/register-sw.tsx`, `app/offline/`, `app/favicon.ico`, `app/icon.png` | Service worker registered in production builds only: hashed static assets cache-first, navigations network-first with `/offline` as the fallback, `/api` `/dev` and non-GET never cached. Loading skeleton, in-shell error boundary, not-found. Real multi-size `favicon.ico` + 192 px `icon.png`, both outside the auth gate (a tab icon that redirects to /login is no icon). `service-worker.test.ts` parses the worker and pins its routing rules. **Install prompt not exercised on a device** |
 | 17 | Deployed on Vercel + Neon | ✅ | `tradevector-rosy.vercel.app` | Singapore ↔ Singapore, 10 ms warm; `/api/health` ok |
 
 **Not in the sprint scope, built because the plan's foundations needed it:**
@@ -97,10 +97,14 @@ Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1–4 complete; buf
 | Tue 6 | CSV export | ✅ Done Wed 16. Four files, tested to the byte; `/export` page |
 | Wed 7 | Settings → charge profile editor, DP toggle, slippage | ✅ Done Wed 16. Versioned saves; `/settings` (account, theme) and `/settings/charges` |
 | Thu 8 | Five headline numbers | ✅ Done Wed 16. Dashboard: total net P&L, total charges, charges as % of gross (with plain-English captions incl. "charges ate the whole profit"), win rate, trade count — `lib/trading/headline.ts`, 6 unit tests + the account summary asserted after a real round trip |
-| Sat 10 | Responsive pass | 🔶 Layout rules are in place (wrapping rows, scrolling tables, bottom sheet); the by-hand check at 380 px and split-screen is yours |
+| Sat 10 | Responsive pass | ✅ Done Wed 16 Sep in headless Chromium at 380 px (header fixed to one line while at it) |
 | Sun 11 | PWA service worker, empty/error/loading states | ✅ Done Wed 16. `public/sw.js` + `/offline`; `loading.tsx`, in-shell `error.tsx`, `not-found.tsx`; empty states on every list |
 
-**Week 4 gate — history, export, theme, mobile, deployed:** ✅ met Wed 16 Sep except the on-device mobile check.
+**Week 4 gate — history, export, theme, mobile, deployed:** ✅ met Wed 16 Sep.
+
+### Buffer · Launch — end to end in a real browser
+
+`npm run test:e2e` (Playwright, headless Chromium, TESTING §D Layer 3) drives the whole loop through the actual UI against the Neon `test` branch: register and log in through the real forms → add ₹5,00,000 → search and add RELIANCE → **B** → the §13 numbers in the window (fill ₹1,258.15, charges ₹74.35, debit ₹62,981.85, Risk : Reward 1 : 1.84 from the fill) → BUY → holdings row and ledger → price to ₹1,300 → **Sell** from the row → exit journal → "Position closed — net P&L +₹1,902.89" → the five numbers, history with breakdown, CSV export, a charge-profile edit to v2. Five tests, ~1 minute. It found two bugs the other layers could not: the confirmation dialog vanished with its Holdings row after a full sell (the window is now hosted by the layout), and the header wrapped at 380 px.
 
 ### Buffer · Launch
 
@@ -172,7 +176,8 @@ contract note with several small trades (`docs/reference-materials.md` §1).
 |---|---|---|---|
 | Unit (`npm run test:unit`) | 302 | offline, every `verify`, CI | ~5 s |
 | Integration (`npm run test:integration`) | 61 | against the Neon `test` branch, `verify:full` | ~5 min (network; a full reseed is ~40 s there) |
-| **Total** | **363** | | |
+| End to end (`npm run test:e2e`) | 5 | headless Chromium against `next dev` + the `test` branch; before a release | ~1 min |
+| **Total** | **368** | | |
 
 | Area | Unit | Integration |
 |---|---|---|

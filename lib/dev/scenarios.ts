@@ -283,7 +283,7 @@ export const SCENARIOS: readonly Scenario[] = [
       'Fill price ₹1,258.15 (LTP + 5 bps, rounded UP to the ₹0.05 tick); order value ₹62,907.50; slippage cost ₹32.50',
       'Charges ₹74.35: brokerage ₹0, STT ₹63 (rounded to the rupee), exchange txn + IPFT ₹1.93, SEBI ₹0.06, stamp ₹9, GST ₹0.36',
       'TOTAL DEBIT ₹62,981.85; break-even a few rupees above the fill and on the tick',
-      'BUY is disabled until the thesis has 10 characters; SL 1230 / target 1310 show −2.19% / +4.17% and Risk : Reward 1 : 1.91',
+      'BUY is disabled until the thesis has 10 characters; SL 1230 / target 1310 show −2.19% / +4.17% and Risk : Reward 1 : 1.84 (from the fill ₹1,258.15, not the LTP)',
       'After BUY: green confirmation with the fill and the cash left; Orders lists it FILLED; Funds ledger shows TRADE_DEBIT −₹62,907.50 then CHARGE −₹74.35',
     ],
   },

@@ -186,6 +186,16 @@ export function TradeWindow(props: TradeWindowProps) {
               </div>
               <p className="truncate text-[11px] text-muted">{instrument.companyName}</p>
             </div>
+            <a
+              href="/help/trade-window"
+              target="_blank"
+              rel="noopener"
+              aria-label="What every field in this window means (opens in a new tab)"
+              title="What every field in this window means"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-sm border border-line text-xs text-muted hover:text-fg"
+            >
+              ?
+            </a>
             <button type="button" onClick={onClose} aria-label="Close" className="h-7 w-7 rounded-sm border border-line text-sm text-muted hover:text-fg">
               ✕
             </button>
@@ -269,7 +279,7 @@ export function TradeWindow(props: TradeWindowProps) {
                 </div>
                 {planErrors.plannedSl || state.errors?.plannedSl ? <p className="text-xs text-loss">{planErrors.plannedSl ?? state.errors?.plannedSl}</p> : null}
                 {planErrors.plannedTarget || state.errors?.plannedTarget ? <p className="text-xs text-loss">{planErrors.plannedTarget ?? state.errors?.plannedTarget}</p> : null}
-                {rr && rr.ratio !== null ? <Row label="Risk : Reward" value={`1 : ${rr.ratio.toFixed(2)}`} strong /> : null}
+                {rr && rr.ratio !== null ? <Row label="Risk : Reward (from the fill)" value={`1 : ${rr.ratio.toFixed(2)}`} strong /> : null}
               </div>
 
               {/* Money */}

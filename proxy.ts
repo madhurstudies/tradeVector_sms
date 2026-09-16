@@ -56,7 +56,11 @@ export const config = {
   // /login would save the login page as "trades.csv". `offline` is static and
   // holds no data; the service worker caches it at install, and a redirect
   // would cache the login page in its place.
+  //
+  // `icon.png` / `apple-icon.png` are the app-router icon routes (they carry a
+  // cache-busting query string); a tab icon that redirects to /login is a tab
+  // with no icon.
   matcher: [
-    '/((?!api/auth|api/health|api/export|dev|offline|_next/static|_next/image|icons|favicon.ico|manifest.webmanifest|sw.js).*)',
+    '/((?!api/auth|api/health|api/export|dev|offline|_next/static|_next/image|icons|icon.png|apple-icon.png|favicon.ico|manifest.webmanifest|sw.js).*)',
   ],
 };

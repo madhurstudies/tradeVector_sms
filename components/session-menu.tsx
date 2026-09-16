@@ -17,7 +17,7 @@ export function SessionMenu({ name, email }: { name: string; email: string }) {
       <form action={logoutAction}>
         <button
           type="submit"
-          className="rounded-sm border border-line px-2.5 py-1 text-[11px] text-muted transition-colors hover:text-fg"
+          className="whitespace-nowrap rounded-sm border border-line px-2.5 py-1 text-[11px] text-muted transition-colors hover:text-fg"
         >
           Sign out
         </button>

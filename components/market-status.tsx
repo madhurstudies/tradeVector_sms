@@ -5,7 +5,7 @@ export function MarketStatus({ session, timeIST }: { session: Session; timeIST: 
   const tone = session === 'NORMAL' ? 'open' : session === 'SQUAREOFF_WINDOW' ? 'warn' : 'neutral';
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 whitespace-nowrap">
       <Badge tone={tone}>
         <span
           aria-hidden

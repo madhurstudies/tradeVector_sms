@@ -25,3 +25,7 @@ tsconfig.tsbuildinfo
 # ledgers, screenshots). Only the notes ABOUT them are tracked.
 reference/*
 !reference/*.md
+
+# Playwright
+test-results/
+playwright-report/
