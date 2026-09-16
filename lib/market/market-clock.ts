@@ -72,6 +72,12 @@ export class MarketClock {
   isTradingDay(instant: Date = this.clock.now()): boolean {
     return !isWeekendIST(instant) && !this.isHoliday(instant);
   }
+
+  /** True from pre-open through the square-off window — when prices are moving and worth refreshing. */
+  isLive(instant: Date = this.clock.now()): boolean {
+    const s = this.session(instant);
+    return s === 'PRE_OPEN' || s === 'NORMAL' || s === 'SQUAREOFF_WINDOW';
+  }
 }
 
 /** Human-readable session label for the UI badge. */

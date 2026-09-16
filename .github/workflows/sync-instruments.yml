@@ -1,0 +1,25 @@
+name: Sync instruments
+
+# The NSE + BSE equity symbol lists → the instruments table. Weekly, before
+# housekeeping. Idempotent; never deletes (a trade may reference a delisted
+# scrip — it is marked inactive with the date). Sources: docs/legal.md.
+
+on:
+  schedule:
+    - cron: '0 2 * * 0' # 07:30 IST Sunday
+  workflow_dispatch:
+
+jobs:
+  sync-instruments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run job:sync-instruments
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

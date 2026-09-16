@@ -9,11 +9,12 @@
  * commit one, which is the point.
  */
 
+import type { Exchange } from '@/lib/charges/types';
 import type { Paise } from '@/lib/money';
 
 export interface Quote {
   symbol: string;
-  exchange: 'NSE' | 'BSE';
+  exchange: Exchange;
   ltpPaise: Paise;
   prevClosePaise: Paise | null;
   dayOpenPaise: Paise | null;
@@ -36,8 +37,10 @@ export interface Candle {
 
 export interface QuoteProvider {
   readonly name: string;
-  getQuote(symbol: string): Promise<Quote | null>;
-  getQuotes(symbols: string[]): Promise<Map<string, Quote>>;
+  /** `exchange` defaults to NSE. Fixture providers ignore it; Yahoo needs it for the `.NS`/`.BO` suffix. */
+  getQuote(symbol: string, exchange?: Exchange): Promise<Quote | null>;
+  /** Keyed by upper-cased symbol. One exchange per call; group a mixed list by exchange. */
+  getQuotes(symbols: string[], exchange?: Exchange): Promise<Map<string, Quote>>;
   getCandles(symbol: string, from: Date, to: Date): Promise<Candle[]>;
 }
 

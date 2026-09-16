@@ -10,6 +10,7 @@ import { env } from '@/lib/env';
 import { clock } from '@/lib/time';
 import { MarketClock } from './market-clock';
 import type { QuoteProvider } from './provider';
+import { YahooProvider } from './yahoo';
 
 let cached: { clock: MarketClock; loadedAt: number } | null = null;
 const HOLIDAY_TTL_MS = 60 * 60 * 1000; // an hour; the list changes annually
@@ -52,15 +53,24 @@ export async function getMarketClock(): Promise<MarketClock> {
 /**
  * The app's QuoteProvider.
  *
- * Development: prices from the dev-tools state (`lib/dev/quote-provider.ts`),
- * settable from the /dev page. Production: `YahooProvider` — sprint week 2
- * Thursday; until it lands this throws rather than pretending.
+ * Production: `YahooProvider`, always. Development: prices from the dev-tools
+ * state (`lib/dev/quote-provider.ts`), settable from the /dev page — unless
+ * the dev tools switch the source to `yahoo`, which is how real quotes are
+ * checked locally. `replay` is month 2 and falls back to the fixture.
+ *
+ * Callers wanting cached quotes for instruments go through `getQuotesFor()`
+ * in `./quotes`; this is the raw source beneath it.
  */
 export function getQuoteProvider(): QuoteProvider {
-  if (env.isProduction || getDevState().provider === 'yahoo') {
-    throw new Error('YahooProvider is not implemented yet (sprint week 2). Use the fixture provider.');
-  }
+  if (env.isProduction) return yahooSingleton();
+  if (getDevState().provider === 'yahoo') return yahooSingleton();
   return new DevQuoteProvider();
+}
+
+let yahoo: YahooProvider | null = null;
+function yahooSingleton(): YahooProvider {
+  yahoo ??= new YahooProvider();
+  return yahoo;
 }
 
 export { MarketClock, sessionLabel, type Session } from './market-clock';

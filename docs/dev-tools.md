@@ -177,6 +177,14 @@ any % change in the app) reflects what you did. The provider reports
 `quoteTime` as now − 15 minutes to mimic Yahoo's delay — the delayed badge
 behaves exactly as it will in production.
 
+**Data → switch to yahoo** replaces the fixture with the real `YahooProvider`
+for this dev process: the watchlist then shows live delayed quotes with their
+exchange timestamps, and `price_cache` fills exactly as it does in production
+(60 s TTL while the market is live, 6 h otherwise). Switch back to `fixture`
+to drive prices by hand again. The fixture table is ignored while `yahoo` is
+selected. Note the frozen dev clock: with a fixed time set, "age" is computed
+against that time, not the wall clock — use **system time** when reading ages.
+
 ### Inspect
 
 What the backend has written for the current dev user: cash, realised P&L,
@@ -212,6 +220,7 @@ against your hand calculation.
 | `advance-clock` | `minutes` | |
 | `next-trading-day` | | |
 | `set-user` | `email` or `null` | |
+| `set-provider` | `provider` | `fixture` or `yahoo` |
 | `set-price` | `symbol`, `ltpPaise` | integer paise |
 | `move-price` | `symbol`, `bps` | e.g. `200` = +2 % |
 | `deposit` | `rupees`, optional `email` (defaults to the dev user) | returns `balanceAfter` |

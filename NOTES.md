@@ -4,6 +4,29 @@ Sprint plan §5 rule 3: one line before you stop. Newest at the top.
 
 ---
 
+## 2026-09-16 — Week 2 done: instruments, Yahoo, watchlist, funds
+
+**Done.** `verify:full` green: 249 tests (26 files). Week 2 gate met in the
+running app: search → price → watchlist → ₹5,00,000 added.
+
+- Instrument master from the exchanges' own lists (7,596 rows, 2.1 MB),
+  weekly `sync-instruments.yml`. TATAMOTORS is now TMPV (demerger) — the
+  seed had a dead ticker; Charter §6 was right to worry.
+- `YahooProvider` on the crumb-free `chart` endpoint; `price_cache` 60 s
+  live / 6 h closed; stale row served if Yahoo fails. Every price shows
+  its source time, age and a DELAYED badge (`components/quote-cell.tsx`).
+- Watchlist: search (debounced server function), add/remove/move,
+  auto-refresh only while live + visible. Funds: deposit/withdraw forms,
+  append-only ledger, no overdraft.
+- Dev tools: "switch to yahoo" on /dev for real quotes locally.
+
+**Open:** Yahoo's `.NS` quote time equals wall-clock during the session —
+compare one price with Kite to learn the true lag (`docs/progress.md` §4).
+Run `gh workflow run sync-instruments.yml` once so production has the
+master. **Next:** Week 3 — trade window, charge preview, order placement.
+
+---
+
 ## 2026-09-15 (night) — legal posture, sign-up gate, rates watch
 
 **Done.** `docs/legal.md` written. Production registration now CLOSED unless

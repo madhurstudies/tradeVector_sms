@@ -70,6 +70,13 @@ export async function setUserAction(formData: FormData): Promise<never> {
   });
 }
 
+export async function setProviderAction(formData: FormData): Promise<never> {
+  const provider = field(formData, 'provider');
+  return run(() => {
+    cmd.setProvider(provider);
+  });
+}
+
 export async function setPriceAction(formData: FormData): Promise<never> {
   const symbol = field(formData, 'symbol');
   const bps = field(formData, 'bps');

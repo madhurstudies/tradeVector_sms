@@ -68,7 +68,9 @@ export const SEED_INSTRUMENTS = [
   { symbol: 'ICICIBANK', companyName: 'ICICI Bank Ltd', isin: 'INE090A01021' },
   { symbol: 'SBIN', companyName: 'State Bank of India', isin: 'INE062A01020' },
   { symbol: 'ITC', companyName: 'ITC Ltd', isin: 'INE154A01025' },
-  { symbol: 'TATAMOTORS', companyName: 'Tata Motors Ltd', isin: 'INE155A01022' },
+  // Was TATAMOTORS until the Nov 2025 demerger: same ISIN, new ticker — Charter §6's
+  // "symbol change" case, in the seed on purpose.
+  { symbol: 'TMPV', companyName: 'Tata Motors Passenger Vehicles Ltd', isin: 'INE155A01022' },
 ] as const;
 
 export type SeedSymbol = (typeof SEED_INSTRUMENTS)[number]['symbol'];
@@ -86,5 +88,5 @@ export const DEFAULT_FIXTURE_PRICES: Readonly<Record<SeedSymbol, number>> = {
   ICICIBANK: 122_500, // ₹1,225.00
   SBIN: 81_000, // ₹810.00
   ITC: 43_500, // ₹435.00
-  TATAMOTORS: 98_000, // ₹980.00
+  TMPV: 40_000, // ₹400.00
 };

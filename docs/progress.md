@@ -6,7 +6,7 @@ same commit as the work; a row that is not here did not happen.
 
 Legend: ✅ built and verified · 🔶 partial · ⬜ not started · ⏭ deferred (month 2+)
 
-Last updated: **15 Sep 2026, evening** (sprint day 2 of 30) — Week 1 complete
+Last updated: **16 Sep 2026** (sprint day 3 of 30) — Weeks 1 and 2 complete
 
 ---
 
@@ -16,13 +16,13 @@ Last updated: **15 Sep 2026, evening** (sprint day 2 of 30) — Week 1 complete
 |---|---|---|---|---|
 | 1 | **Charge engine, fully correct** | ✅ | `lib/charges/` | 48 unit tests incl. all 12 Appendix A cases, each equal to Zerodha's calculator **to the paisa** (verified against its source, `brokerage.js`); 9 integration tests (profile, DP per scrip per day); every preset re-rendered through `/dev` |
 | 2 | Auth (email + password) | ✅ | `lib/auth/`, `app/(auth)/` | Register/login/logout; argon2id; JWT sessions; verified on production |
-| 3 | Instrument search (NSE + BSE) | ⬜ | — | Week 2 Wed |
-| 4 | LTP fetch + cache, delayed badge | 🔶 | `lib/market/provider.ts`, `lib/dev/quote-provider.ts` | Interface + fixture provider done; `YahooProvider` + `price_cache` are Week 2 Thu |
-| 5 | Watchlist | ⬜ | — | Week 2 Sun. Schema + seed already give every user one list |
+| 3 | Instrument search (NSE + BSE) | ✅ | `lib/market/instrument-master.ts`, `lib/db/queries/instruments.ts`, `scripts/jobs/sync-instruments.ts` | 7,596 instruments (NSE 2,571 EQ/BE/BZ + BSE 5,025) from the exchanges' public lists; weekly sync; ticker-prefix then company-name search, NSE first; trade-for-trade and non-tradeable groups labelled with the reason. 15 unit + 1 integration test |
+| 4 | LTP fetch + cache, delayed badge | ✅ | `lib/market/yahoo.ts`, `lib/market/quotes.ts`, `components/quote-cell.tsx` | Yahoo `chart` endpoint (no crumb), prices in paise, `quoteTime` = exchange time; `price_cache` 60 s live / 6 h closed, stale row served if Yahoo fails; every price shows source time + age + DELAYED. 8 + 3 unit, 2 integration tests; live quote verified in the dev app |
+| 5 | Watchlist | ✅ | `lib/db/queries/watchlist.ts`, `app/(app)/watchlist/` | add (idempotent) / remove (owner-scoped) / move; search with debounce; auto-refresh every 60 s only while live and visible. 1 integration test; scenario `watchlist-search` ready |
 | 6 | Market order: buy / sell, CNC / MIS | ⬜ | — | Week 3. Engine's `affordability()` + `breakEvenPrice()` are ready for the trade window |
 | 7 | Positions + Holdings views | ⬜ | placeholders | Week 3 Sat |
 | 8 | Manual close → realised P&L net of charges | ⬜ | — | Week 3 Sun. `roundTrip()` in the engine is the pure part |
-| 9 | Funds: add / withdraw + ledger | 🔶 | `lib/db/queries/funds.ts` | `deposit()` done and tested; Funds page + withdraw are Week 2 Sun |
+| 9 | Funds: add / withdraw + ledger | ✅ | `lib/db/queries/funds.ts`, `app/(app)/funds/` | `withdraw()` with `FOR UPDATE`, no overdraft, signed ledger row; page with both forms and the append-only ledger. 4 + 1 integration tests; scenario `funds-add-withdraw` ready |
 | 10 | Journal capture at entry | ⬜ | schema only | Week 3 Wed. `journal_entries` table exists with every column |
 | 11 | Trade history table | ⬜ | — | Week 4 Mon |
 | 12 | CSV export | ⬜ | — | Week 4 Tue |
@@ -69,10 +69,12 @@ Last updated: **15 Sep 2026, evening** (sprint day 2 of 30) — Week 1 complete
 |---|---|---|---|
 | Mon 21 | Auth.js credentials, register + login pages, argon2id | ✅ | Done in week 1 |
 | Tue 22 | Dev auto-login, `lib/env.ts` guards, dev banner | ✅ | Done in week 1, then superseded by the runtime dev tools |
-| Wed 23 | Instrument master: NSE + BSE symbol list, seed script | ⬜ | 8 seed instruments exist; the full master is this task |
-| Thu 24 | `YahooProvider` + `price_cache` with TTL | ⬜ | Interface is ready; `getQuoteProvider()` throws until this lands |
-| Sat 26 | App shell, nav, theme, base components, search UI | 🔶 | Shell, nav, theme done. Search UI not started |
-| Sun 27 | Watchlist add/remove/reorder, LTP with delayed badge, Funds page | 🔶 | `deposit()` done. Everything visible is not |
+| Wed 23 | Instrument master: NSE + BSE symbol list, seed script | ✅ | Done Wed 16. `sync-instruments.yml` weekly; dev branch holds 7,596 rows (2.1 MB). Found the seed's TATAMOTORS had become TMPV in the Nov 2025 demerger — Charter §6's "symbol change" in the wild; seed corrected |
+| Thu 24 | `YahooProvider` + `price_cache` with TTL | ✅ | Done Wed 16. Yahoo's `regularMarketTime` for `.NS` tracks wall-clock during the session — **compare one LTP with Kite to learn the real lag** (§4) |
+| Sat 26 | App shell, nav, theme, base components, search UI | ✅ | Done Wed 16 (shell/nav/theme were week 1) |
+| Sun 27 | Watchlist add/remove/reorder, LTP with delayed badge, Funds page | ✅ | Done Wed 16 |
+
+**Week 2 gate — log in, search a stock, see a price, add it to a watchlist, add ₹5,00,000 of virtual funds:** ✅ met on Wed 16 Sep, eleven days early. All four verified in the running app and by integration tests.
 
 ### Week 3 · Trading core — milestone: place an order, see the position, close it, see net P&L
 
@@ -109,8 +111,8 @@ Last updated: **15 Sep 2026, evening** (sprint day 2 of 30) — Week 1 complete
 
 - [x] Deployed at a public URL over HTTPS
 - [x] I can log in from my phone
-- [ ] I can search any NSE or BSE stock and see its LTP with a delayed-data badge
-- [ ] I can add virtual funds
+- [x] I can search any NSE or BSE stock and see its LTP with a delayed-data badge
+- [x] I can add virtual funds
 - [ ] I can place a buy order and the charge preview matches my hand calculation ← *engine ready; window not*
 - [ ] I am required to write a thesis before the order goes through
 - [ ] The position appears in holdings or positions
@@ -120,18 +122,21 @@ Last updated: **15 Sep 2026, evening** (sprint day 2 of 30) — Week 1 complete
 - [x] `npm run verify` passes
 - [ ] A `pg_dump` backup has run at least once
 
-**3 of 12.** On schedule: the plan front-loads foundations and the trading loop is weeks 2–3.
+**5 of 12.** Ahead of schedule: weeks 1 and 2 done by sprint day 3; the trading loop (week 3) is next.
 
 ---
 
 ## 4. Open questions only you can close
 
 1. **Neon restore window** (`docs/deployment.md` §1.6) — a console setting.
-2. **Production holiday table.** `market_holidays` on the `production` branch
-   is empty until the weekly housekeeping job runs (Sunday 08:00 IST) or you
-   trigger it: `gh workflow run housekeeping.yml`. Until then `MarketClock`
-   in production treats every weekday as a trading day. Harmless today (no
-   orders yet); must be done before Week 3.
+2. **How delayed is Yahoo, really?** During the session Yahoo's quote time for
+   `RELIANCE.NS` equals the wall clock to the second. Either NSE data on Yahoo
+   is near-live now, or the timestamp is Yahoo's processing time on a delayed
+   price. Open the watchlist and Kite side by side once and compare the LTP;
+   if they match, the DELAYED badge can become an honest "as of hh:mm" and
+   intraday simulation is far more honest than Charter §3 feared.
+3. **Sync production's instruments** once: `gh workflow run sync-instruments.yml`
+   (it runs Sundays otherwise). The holiday table was synced 15 Sep.
 
 Resolved on 15 Sep (moved to `docs/DECISIONS.md` change log): the two
 rounding questions — settled by Zerodha's calculator source, not by rounding

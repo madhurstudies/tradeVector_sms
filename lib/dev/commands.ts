@@ -71,6 +71,13 @@ export async function setUser(email: string | null): Promise<DevState> {
   return setDevState({ user: email });
 }
 
+/** Quote source: the fixture table below, or real delayed quotes from Yahoo (cached in price_cache). */
+export function setProvider(provider: string): DevState {
+  assertDevTools();
+  if (provider !== 'fixture' && provider !== 'yahoo') throw new Error(`Unknown provider: ${provider}`);
+  return setDevState({ provider });
+}
+
 export function setPrice(symbol: string, ltpPaise: number): DevState {
   assertDevTools();
   const key = symbol.toUpperCase();

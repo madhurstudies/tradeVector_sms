@@ -117,6 +117,9 @@ export async function POST(request: NextRequest) {
       case 'set-user':
         await cmd.setUser(body.email == null || body.email === '' ? null : str(body.email, 'email'));
         break;
+      case 'set-provider':
+        cmd.setProvider(str(body.provider, 'provider'));
+        break;
       case 'set-price':
         cmd.setPrice(str(body.symbol, 'symbol'), num(body.ltpPaise, 'ltpPaise'));
         break;

@@ -26,6 +26,7 @@ import {
   resetDbAction,
   setClockAction,
   setPriceAction,
+  setProviderAction,
   setUserAction,
 } from './actions';
 
@@ -141,10 +142,17 @@ export default async function DevPage({ searchParams }: { searchParams: Promise<
               <Badge tone={state.provider === 'fixture' ? 'open' : 'neutral'}>
                 {state.provider}
               </Badge>
+              <form action={setProviderAction} className="flex items-center gap-1">
+                <SmallButton name="provider" value={state.provider === 'fixture' ? 'yahoo' : 'fixture'}>
+                  switch to {state.provider === 'fixture' ? 'yahoo' : 'fixture'}
+                </SmallButton>
+              </form>
               <span className="text-[11px] text-muted">
                 {state.provider === 'fixture'
                   ? 'prices from the table below, quoteTime = now − 15 min'
-                  : 'YahooProvider is not built yet (week 2)'}
+                  : state.provider === 'yahoo'
+                    ? 'real delayed quotes from Yahoo, cached in price_cache — the watchlist shows them'
+                    : 'replay is month 2; behaves as fixture'}
               </span>
             </Row>
 
