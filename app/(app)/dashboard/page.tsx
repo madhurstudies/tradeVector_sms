@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { placeOrderAction } from "@/app/(app)/trade/actions";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { ChartPanel } from "@/components/chart/chart-panel";
 import { SplitPane } from "@/components/chart/split-pane";
 import { TradeLauncher } from "@/components/trade/trade-launcher";
@@ -113,6 +114,7 @@ export default async function DashboardPage() {
       right={chart}
       left={
         <div className="flex flex-col gap-5">
+          <AutoRefresh live={marketClock.isLive(now)} />
           {/* ── The five numbers (Sprint §4, Week 4 Thursday): one page, no charts ── */}
           <Card
             title="The five numbers"

@@ -1,12 +1,13 @@
 import { Badge } from '@/components/ui/primitives';
-import { quoteAgeSeconds, type Quote } from '@/lib/market/provider';
+import { isDelayed, quoteAgeSeconds, type Quote } from '@/lib/market/provider';
 import { formatPaise, formatSignedPaise, ratioBps, sub } from '@/lib/money';
 import { formatISTTime } from '@/lib/time';
 
 /**
- * A price, never alone. Charter §3: every quote carries its source time and
- * a DELAYED badge; the age is computed from the SOURCE timestamp, so a cached
- * price reads exactly as old as it is.
+ * A price, never alone. Charter §3: every quote carries its source time, and
+ * a DELAYED badge once the feed is more than two minutes behind; the age is
+ * computed from the SOURCE timestamp, so a cached price reads exactly as old
+ * as it is.
  */
 export function QuoteCell({ quote, now }: { quote: Quote | null; now: Date }) {
   if (!quote) {
@@ -33,7 +34,7 @@ export function QuoteCell({ quote, now }: { quote: Quote | null; now: Date }) {
         </span>
       ) : null}
       <span className="flex items-center gap-1 text-[10px] text-muted">
-        <Badge tone="warn">DELAYED</Badge>
+        {isDelayed(quote, now) ? <Badge tone="warn">DELAYED</Badge> : null}
         <span className="tnum" title={`Source time ${formatISTTime(quote.quoteTime)} IST · ${quote.source}`}>
           {formatISTTime(quote.quoteTime, { seconds: false })} IST · {ageText}
         </span>

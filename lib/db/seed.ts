@@ -179,6 +179,8 @@ async function seedPositions(userId: string, specs: readonly SeedPosition[]): Pr
         instrumentId: instrument.id,
         side: 'BUY',
         product: spec.product,
+        orderType: 'MARKET',
+        limitPrice: null,
         quantity: spec.quantity,
         thesis: spec.thesis,
         setupTag: null,

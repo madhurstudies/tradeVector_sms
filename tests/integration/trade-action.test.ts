@@ -128,4 +128,33 @@ describe.skipIf(!HAS_TEST_DB)('placeOrderAction', () => {
     const net = Number(/net P&L -₹([\d,.]+)/.exec(r.message!)![1]!.replace(/,/g, '')) * 100;
     expect(Math.round(net)).toBe(50_000_000 - (await getCashBalance(session.userId)));
   });
+
+  it('editing a plan first judges the old plan on the bars so far: a stop already touched is executed, not edited away', async () => {
+    const { placeOrderAction, updatePlanAction } = await import('@/app/(app)/trade/actions');
+    const { EMPTY_FORM_STATE } = await import('@/lib/auth/form-state');
+    const { setClock, setPrice } = await import('@/lib/dev/commands');
+    const { invalidateMarketClock } = await import('@/lib/market');
+    const { getOpenPosition } = await import('@/lib/db/queries/positions');
+    const { db } = await import('@/lib/db');
+    const { positions } = await import('@/lib/db/schema');
+    const { eq } = await import('drizzle-orm');
+
+    const bought = await placeOrderAction(EMPTY_FORM_STATE, form({ quantity: '10', plannedSl: '1230', plannedTarget: '' }));
+    expect(bought.ok).toBe(true);
+    const open = (await getOpenPosition(session.userId, reliance, 'CNC'))!;
+    // Half an hour on, the price has fallen through the stop; nobody has looked yet.
+    setClock('2026-09-16T13:00:00+05:30');
+    invalidateMarketClock();
+    setPrice('RELIANCE', 122_500);
+    const fd = new FormData();
+    fd.set('positionId', String(open.id));
+    fd.set('instrumentId', String(reliance));
+    fd.set('plannedSl', '1200');
+    fd.set('reason', 'giving it room');
+    const edit = await updatePlanAction(EMPTY_FORM_STATE, fd);
+    expect(edit.ok).toBe(false);
+    expect(edit.message).toMatch(/not open/);
+    const [pos] = await db.select().from(positions).where(eq(positions.id, open.id));
+    expect(pos).toMatchObject({ status: 'CLOSED', exitReason: 'SL_HIT', plannedSlPaise: 123_000 });
+  });
 });

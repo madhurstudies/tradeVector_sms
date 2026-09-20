@@ -29,3 +29,9 @@ reference/*
 # Playwright
 test-results/
 playwright-report/
+
+# graphify output (rebuildable with /graphify; 4.5 MB of generated graph + HTML)
+graphify-out/
+
+# Claude Code hook config: points at a per-machine graphify binary
+.claude/settings.json

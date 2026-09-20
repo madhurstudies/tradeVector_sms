@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { AutoRefresh } from '@/components/auto-refresh';
 import { QueuedOrders } from '@/components/orders/queued-orders';
 import { Badge, Button, Card, EmptyState, Input } from '@/components/ui/primitives';
 import { requireUser } from '@/lib/auth/session';
@@ -31,6 +32,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
 
   return (
     <div className="flex flex-col gap-4">
+      <AutoRefresh live={marketClock.isLive(now)} />
       <QueuedOrders rows={queued} acceptsOrders={marketClock.acceptsOrders(now)} tradingDay={marketClock.tradingDayIST()} />
 
       <Card title="Filter">
@@ -133,6 +135,17 @@ function Filters({ filters }: { filters: HistoryFilters }) {
   );
 }
 
+/** How the fill price was decided — the honest word for each `fill_method`. */
+function fillMethodLabel(fillMethod: string, orderType: string): string {
+  if (fillMethod === 'amo_open') return 'queued after hours, filled at the open';
+  if (fillMethod === 'candle_reconstruct') {
+    if (orderType === 'SL_M') return 'stop loss hit — decided on the bar, filled like a market order';
+    if (orderType === 'LIMIT') return 'decided on the bar, filled at the limit with no slippage';
+    return 'decided on the bar (auto square-off at 15:20)';
+  }
+  return 'filled at the delayed LTP';
+}
+
 function Line({ label, value, muted }: { label: string; value: string; muted?: boolean }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
@@ -159,6 +172,8 @@ function OrderRows({ row }: { row: OrderRow }) {
         </td>
         <td className="whitespace-nowrap px-4 py-2 text-xs">
           <span className={order.side === 'BUY' ? 'text-buy' : 'text-sell'}>{order.side}</span> · {order.product} · {order.orderType}
+          {order.limitPricePaise !== null ? <div className="tnum text-[10px] text-muted">at {formatPaise(fromDb(order.limitPricePaise))}</div> : null}
+          {order.triggerPricePaise !== null ? <div className="tnum text-[10px] text-muted">trigger {formatPaise(fromDb(order.triggerPricePaise))}</div> : null}
         </td>
         <td className="tnum px-4 py-2 text-right">{order.quantity}</td>
         <td className="tnum px-4 py-2 text-right">{trade ? formatPaise(fromDb(trade.fillPricePaise)) : '—'}</td>
@@ -177,7 +192,7 @@ function OrderRows({ row }: { row: OrderRow }) {
               {trade && charges ? (
                 <div className="flex flex-col gap-1">
                   <p className="mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">Charges at the fill · profile v{charges.profileVersion}</p>
-                  <Line label="Reference LTP" value={trade.referenceLtpPaise === null ? '—' : formatPaise(fromDb(trade.referenceLtpPaise))} muted />
+                  <Line label={trade.fillMethod === 'candle_reconstruct' ? 'Reference price (from the bar)' : 'Reference LTP'} value={trade.referenceLtpPaise === null ? '—' : formatPaise(fromDb(trade.referenceLtpPaise))} muted />
                   <Line label={`Fill price${slip !== null ? ` (${formatSignedPaise(slip)} slip + tick)` : ''}`} value={formatPaise(fromDb(trade.fillPricePaise))} />
                   <Line label="Slippage cost" value={formatPaise(fromDb(charges.slippageCostPaise))} muted />
                   <Line label="Brokerage" value={formatPaise(fromDb(charges.brokeragePaise))} />
@@ -187,12 +202,13 @@ function OrderRows({ row }: { row: OrderRow }) {
                   <Line label="Stamp duty" value={formatPaise(fromDb(charges.stampDutyPaise))} />
                   <Line label="GST (18%)" value={formatPaise(fromDb(charges.gstPaise))} />
                   <Line label="DP charge" value={formatPaise(fromDb(charges.dpChargePaise))} />
+                  {fromDb(charges.squareoffPenaltyPaise) > 0 ? <Line label="Auto square-off penalty (₹50 + GST)" value={formatPaise(fromDb(charges.squareoffPenaltyPaise))} /> : null}
                   <div className="mt-1 border-t border-line pt-1 font-medium">
                     <Line label="Total charges" value={formatPaise(fromDb(charges.totalPaise))} />
                     <Line label={order.side === 'BUY' ? 'Total debit' : 'Net credit'} value={formatPaise(order.side === 'BUY' ? add(fromDb(trade.turnoverPaise), fromDb(charges.totalPaise)) : sub(fromDb(trade.turnoverPaise), fromDb(charges.totalPaise)))} />
                   </div>
                   <p className="mt-1 text-[11px] text-muted">
-                    Quote {trade.quoteTime ? formatIST(trade.quoteTime) : '—'} · executed {formatIST(trade.executedAt)} · {trade.fillMethod === 'amo_open' ? 'queued after hours, filled at the open' : 'filled at the delayed LTP'}
+                    {trade.fillMethod === 'candle_reconstruct' ? 'Bar' : 'Quote'} {trade.quoteTime ? formatIST(trade.quoteTime) : '—'} · executed {formatIST(trade.executedAt)} · {fillMethodLabel(trade.fillMethod, order.orderType)}
                   </p>
                 </div>
               ) : (

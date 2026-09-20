@@ -75,6 +75,13 @@ describe('YahooProvider', () => {
     spy.mockRestore();
   });
 
+  it('a failed events call throws — "no events today" and "could not ask" must never look the same to the once-a-day memo', async () => {
+    const p429 = new YahooProvider({ fetch: (() => Promise.resolve(new Response('', { status: 429 }))) as unknown as typeof fetch });
+    await expect(p429.getCorporateEvents('RELIANCE', 'NSE')).rejects.toThrow(/HTTP 429/);
+    const pFail = new YahooProvider({ fetch: (() => Promise.reject(new Error('ECONNRESET'))) as unknown as typeof fetch });
+    await expect(pFail.getCorporateEvents('RELIANCE', 'NSE')).rejects.toThrow(/ECONNRESET/);
+  });
+
   it('getQuotes de-duplicates, keys by upper-cased symbol, and drops misses', async () => {
     const fetchImpl = vi.fn((url: string | URL | Request) =>
       String(url).includes('NOPE') ? Promise.resolve(new Response('', { status: 404 })) : ok(reliance),

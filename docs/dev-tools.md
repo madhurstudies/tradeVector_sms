@@ -225,6 +225,7 @@ against your hand calculation.
 | `move-price` | `symbol`, `bps` | e.g. `200` = +2 % |
 | `set-day-open` | `symbol`, `dayOpenPaise` | the session's opening price — what a queued order fills at |
 | `fill-queued` | | runs the fill-queued-orders routine now (all users, dev clock, fixture prices); returns the summary as `filled` |
+| `automate` | | runs the automation now (all users, dev clock, the fixture's synthetic bars): corporate actions, resting limits, stops / targets, the 15:20 square-off; returns the summary as `automation` (`limitsFilled`, `stopsHit`, `targetsHit`, `squaredOff`, `corporateApplied`, `waiting`, …). The same button is "run automation now" under World on `/dev`. The synthetic walk is deterministic — seeded by symbol and timeframe, ending at the fixture LTP — so the bar a scenario decides on is the same every time |
 | `deposit` | `rupees`, optional `email` (defaults to the dev user) | returns `balanceAfter` |
 | `reset-db` | | returns `seeded` report |
 | `clear` | | |

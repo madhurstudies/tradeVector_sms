@@ -9,7 +9,8 @@
 import { z } from 'zod';
 
 import type { Side } from '@/lib/charges/types';
-import { ZERO, abs, parseRupees, ratioBps, sub, type Paise } from '@/lib/money';
+import { tickPaiseFor } from '@/lib/market/tick';
+import { ZERO, abs, formatPaise, parseRupees, ratioBps, sub, type Paise } from '@/lib/money';
 
 export const SETUP_TAGS = ['breakout', 'pullback', 'reversal', 'trend', 'range', 'earnings', 'news', 'other'] as const;
 export type SetupTag = (typeof SETUP_TAGS)[number];
@@ -57,6 +58,13 @@ export const orderInputSchema = z.object({
   instrumentId: z.coerce.number().int().positive('Pick an instrument'),
   side: z.enum(['BUY', 'SELL'], { message: 'Choose buy or sell' }),
   product: z.enum(['CNC', 'MIS'], { message: 'Choose CNC or MIS' }),
+  /** MARKET fills now (or at the next open); LIMIT rests at `limitPrice` until the session ends. */
+  orderType: z
+    .string()
+    .trim()
+    .transform((raw) => (raw === '' ? 'MARKET' : raw))
+    .pipe(z.enum(['MARKET', 'LIMIT'], { message: 'Choose market or limit' })),
+  limitPrice: optionalRupees,
   quantity: z.coerce
     .number({ message: 'Quantity must be a whole number' })
     .int('Quantity must be a whole number')
@@ -98,6 +106,15 @@ export const orderInputSchema = z.object({
 
 export type OrderInput = z.infer<typeof orderInputSchema>;
 
+/** A limit price must exist for a LIMIT order and sit on the scrip's tick. */
+export function checkLimit(orderType: OrderInput['orderType'], limitPrice: Paise | null): string | null {
+  if (orderType !== 'LIMIT') return null;
+  if (limitPrice === null || limitPrice <= 0) return 'A limit order needs a limit price';
+  const tick = tickPaiseFor(limitPrice);
+  if (limitPrice % tick !== 0) return `Limit price must be a multiple of ${formatPaise(tick)} at this price`;
+  return null;
+}
+
 export interface ParsedOrderInput {
   data?: OrderInput;
   errors?: Record<string, string>;
@@ -105,7 +122,7 @@ export interface ParsedOrderInput {
   values: Record<string, string>;
 }
 
-const FIELDS = ['instrumentId', 'side', 'product', 'quantity', 'thesis', 'setupTag', 'conviction', 'emotionPre', 'plannedSl', 'plannedTarget', 'lesson'] as const;
+const FIELDS = ['instrumentId', 'side', 'product', 'orderType', 'limitPrice', 'quantity', 'thesis', 'setupTag', 'conviction', 'emotionPre', 'plannedSl', 'plannedTarget', 'lesson'] as const;
 
 export function parseOrderInput(formData: FormData): ParsedOrderInput {
   const values: Record<string, string> = {};

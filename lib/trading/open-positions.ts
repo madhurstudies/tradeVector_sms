@@ -7,6 +7,7 @@ import { instrumentsWithDpToday } from '@/lib/charges/dp';
 import { getActiveRates } from '@/lib/charges/profile';
 import type { ChargeRates, Exchange, Product } from '@/lib/charges/types';
 import { getCashBalance } from '@/lib/db/queries/account';
+import { instrumentsWithActionBetween } from '@/lib/db/queries/corporate-actions';
 import { listOpenPositions, type OpenPositionRow } from '@/lib/db/queries/positions';
 import { getMarketClock } from '@/lib/market';
 import { tradeability, type Tradeability } from '@/lib/market/instrument-master';
@@ -14,7 +15,8 @@ import type { MarketClock } from '@/lib/market/market-clock';
 import type { Quote } from '@/lib/market/provider';
 import { getQuotesFor } from '@/lib/market/quotes';
 import { ZERO, add, fromDb, type Paise } from '@/lib/money';
-import { istDateKey } from '@/lib/time/ist';
+import { istDateKey, istDayStart } from '@/lib/time/ist';
+import { overnightGapBps, looksLikeCorporateAction } from './corporate-actions';
 import { markPosition, type PositionMark } from './mark';
 
 export interface MarkedPosition extends OpenPositionRow {
@@ -22,8 +24,10 @@ export interface MarkedPosition extends OpenPositionRow {
   mark: PositionMark | null;
   tradeable: Tradeability;
   dpAlreadyChargedToday: boolean;
-  /** An MIS position opened on an earlier trading day — it should have been squared off. */
+  /** An MIS position opened on an earlier trading day — the square-off has not caught up with it. */
   staleIntraday: boolean;
+  /** Charter §6: the scrip gapped ≥ 25 % overnight with no action on file this week — a split or bonus until proven otherwise. The gap in bps, else null. */
+  gapSuspectBps: number | null;
 }
 
 export interface OpenPositionsView {
@@ -52,9 +56,12 @@ export async function getOpenPositionsView(userId: string, product: Product): Pr
   ]);
   const now = marketClock.now();
   const today = marketClock.tradingDayIST();
-  const [quotes, dpToday] = await Promise.all([
+  // A gap with a split or bonus on file this week is explained, not suspicious.
+  const weekAgo = istDateKey(new Date(istDayStart(today).getTime() - 7 * 86_400_000));
+  const [quotes, dpToday, explained] = await Promise.all([
     getQuotesFor(positions.map((p) => ({ id: p.instrument.id, symbol: p.instrument.symbol, exchange: p.instrument.exchange as Exchange }))),
     instrumentsWithDpToday(userId, today),
+    instrumentsWithActionBetween(positions.map((p) => p.instrument.id), weekAgo, today),
   ]);
 
   const totals = { investedPaise: ZERO, currentValuePaise: ZERO, unrealisedGrossPaise: ZERO, netIfClosedNowPaise: ZERO, dayChangePaise: ZERO, complete: true };
@@ -93,6 +100,7 @@ export async function getOpenPositionsView(userId: string, product: Product): Pr
       tradeable: tradeability(row.instrument.exchange as Exchange, row.instrument.series ?? ''),
       dpAlreadyChargedToday,
       staleIntraday: row.position.product === 'MIS' && istDateKey(row.position.openedAt) < today,
+      gapSuspectBps: quote && !explained.has(row.instrument.id) && looksLikeCorporateAction(quote) ? overnightGapBps(quote) : null,
     };
   });
 

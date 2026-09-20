@@ -62,15 +62,16 @@ describe.skipIf(!HAS_TEST_DB)('getQuotesFor — the price_cache layer', () => {
     expect(provider.calls.map((c) => c.exchange).sort()).toEqual(['BSE', 'NSE']);
     expect(await db.select().from(priceCache)).toHaveLength(3);
 
-    // Warm, 30 s later: served from the table, no provider call.
+    // Warm, inside the 5 s session TTL: served from the table, no provider call.
+    const { CACHE_TTL_OPEN_MS } = await import('@/lib/market/quotes');
     provider.calls = [];
-    const second = await getQuotesFor(targets.slice(0, 3), { provider, now: new Date(t0.getTime() + 30_000), marketOpen: true });
+    const second = await getQuotesFor(targets.slice(0, 3), { provider, now: new Date(t0.getTime() + CACHE_TTL_OPEN_MS - 1_000), marketOpen: true });
     expect(second.size).toBe(3);
     expect(second.get(ids['TCS:NSE']!)?.source).toBe('yahoo');
     expect(second.get(ids['TCS:NSE']!)?.quoteTime.toISOString()).toBe(quoteTime.toISOString()); // the SOURCE time survives the cache
     expect(provider.calls).toHaveLength(0);
 
-    // Stale, 90 s later, price moved: refetched and rewritten.
+    // Stale, past the TTL, price moved: refetched and rewritten.
     provider.prices['TCS:NSE'] = 413_000;
     const t2 = new Date(t0.getTime() + 90_000);
     const third = await getQuotesFor([targets[2]!], { provider, now: t2, marketOpen: true });

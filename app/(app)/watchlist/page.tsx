@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 
 import { AutoRefresh } from '@/components/auto-refresh';
 import { ChartLink } from '@/components/chart/chart-link';
@@ -50,7 +51,7 @@ export default async function Page() {
 
       <Card title={`Watchlist 1 · ${items.length}`}>
         {items.length === 0 ? (
-          <EmptyState title="Nothing here yet" body="Search a stock above and add it. Prices are delayed ~15 minutes and say so." />
+          <EmptyState title="Nothing here yet" body="Search a stock above and add it. Every price carries its source time." />
         ) : (
           <ul className="-mx-4 -my-4 divide-y divide-line">
             {items.map((it, idx) => (
@@ -106,8 +107,14 @@ export default async function Page() {
           </ul>
         )}
         <p className="mt-4 border-t border-line pt-3 text-[11px] text-muted">
-          Quotes from Yahoo Finance, which documents Indian quotes as delayed; the time shown is Yahoo&apos;s exchange time for the price, not when this page loaded. Compare with your broker once to see the real lag.
-          {live ? ' Refreshes every minute while this tab is visible and the market is live.' : ' The market is not live; nothing is polled.'}
+          Quotes from Yahoo Finance; the time shown is Yahoo&apos;s exchange time for the price, not when this page loaded, and the badge appears when it falls more than two minutes behind. Compare with your broker once to see the real lag.
+          {live ? (
+            <>
+              {' '}Refreshes on the cadence set under <Link href="/settings" className="underline">Settings → Live prices</Link> while this tab is visible and the market is live.
+            </>
+          ) : (
+            ' The market is not live; nothing is polled.'
+          )}
         </p>
       </Card>
     </div>

@@ -90,8 +90,14 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
 
 - DP charge is per scrip per DAY, not per trade. Two sells of the same scrip
   on one day = one charge.
-- Yahoo prices are ~15 min delayed. Never present them as live; always show
-  the quote timestamp.
+- Yahoo's NSE quotes are near-live (measured: seconds behind the clock), but
+  the feed has no SLA. Always show the quote timestamp and age; the DELAYED
+  badge is age-gated (`isDelayed`, > 120 s) — never hard-code it, never hide
+  the time. `price_cache` is 5 s during the session: the floor of
+  Settings → Live prices (`lib/market/refresh.ts`). Refresh ticks come from
+  `<AutoRefresh>` on price pages only, never while the market is shut or the
+  tab is hidden; an open trade window follows its launcher's fresh props
+  through `useSyncTradeWindow`.
 - Intraday brokerage is `min(0.03% of turnover, ₹20)` — the cap, not a flat fee.
 - STT: delivery 0.1% both sides; intraday 0.025% sell side only.
 - Stamp duty is buy side only.
@@ -126,6 +132,27 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
   (`getCandles`) with a short in-memory cache (`lib/chart/candle-cache.ts`),
   markers come from `trades` (`lib/chart/markers.ts`). No candle tables — the
   0.5 GB cap. The bid/ask in the window is `modelledBook()`, and says so.
+- The resting things — a position's stop/target, a LIMIT order, the 15:20
+  square-off — are decided on BARS (`lib/trading/triggers.ts`, pure), never
+  on the LTP at the moment a job ran: `lib/trading/automation.ts` walks bars
+  from `positions.stops_checked_at` and fills through `placeMarketOrder`
+  with `execution` set (bar start = quote time, `candle_reconstruct`).
+  Stop = low touched, market fill at min(stop, open) with slippage; target =
+  high touched, exact; both in a bar → the stop, unless the bar opened at
+  the target. Square-off adds `squareoff_penalty_paise` (₹50 + GST) inside
+  `total_paise`. Runs from `automation.yml` and from `<CheckOnLoad>` on
+  every page during the session (per user, throttled) — GitHub cron on this
+  repo runs hours late, so the on-load check is the mechanism.
+- Corporate actions are global rows (scrip, type, ex-date), applied once on
+  the ex-date to the shares **held before it** in every open position
+  (`applyDueActions`: claimed first, under the cash lock; a post-ex-date buy
+  is never rescaled, a dividend pays whoever held on the day). Every run
+  records the provider's events first (`syncCorporateActions`); a scrip that
+  gapped ≥ 25 % with nothing applied has its plan held until one is. A close
+  allocates cost as `boughtTurnover − avg × remaining`, never from legs.
+  Editing a plan goes through `updatePlanAction()` — the check runs first,
+  then `updatePlan()` writes `order_modifications` and sets `sl_widened`;
+  never UPDATE `planned_sl_paise` directly.
 
 ## Style
 
@@ -157,3 +184,13 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+Rules:
+- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).

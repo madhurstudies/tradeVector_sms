@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { paise } from '@/lib/money';
-import { checkPlan, parseOrderInput, riskReward } from '@/lib/trading/order-input';
+import { checkLimit, checkPlan, parseOrderInput, riskReward } from '@/lib/trading/order-input';
 
 function form(fields: Record<string, string>, mistakes: string[] = []): FormData {
   const fd = new FormData();
@@ -31,6 +31,8 @@ describe('parseOrderInput', () => {
       instrumentId: 7,
       side: 'BUY',
       product: 'CNC',
+      orderType: 'MARKET', // blank on the form → market
+      limitPrice: null,
       quantity: 50,
       thesis: 'Breakout above 1250 resistance on volume',
       setupTag: 'breakout',
@@ -119,5 +121,20 @@ describe('riskReward', () => {
   it('has no ratio with only one leg, and nothing at all with none', () => {
     expect(riskReward(paise(125_750), paise(123_000), null)?.ratio).toBeNull();
     expect(riskReward(paise(125_750), null, null)).toBeNull();
+  });
+});
+
+describe('limit orders', () => {
+  it('parses a limit order and refuses one without a price or off the tick', () => {
+    const ok = parseOrderInput(form({ ...GOOD, orderType: 'LIMIT', limitPrice: '1,250.05' }));
+    expect(ok.data?.orderType).toBe('LIMIT');
+    expect(ok.data?.limitPrice).toBe(125_005);
+    expect(checkLimit('LIMIT', paise(125_005))).toBeNull();
+    expect(checkLimit('LIMIT', null)).toMatch(/needs a limit price/);
+    expect(checkLimit('LIMIT', paise(125_003))).toMatch(/multiple of ₹0.05/);
+    expect(checkLimit('LIMIT', paise(18_003))).toBeNull(); // 1-paisa tick below ₹250
+    expect(checkLimit('MARKET', null)).toBeNull();
+    const bad = parseOrderInput(form({ ...GOOD, orderType: 'STOP' }));
+    expect(bad.errors?.orderType).toMatch(/market or limit/);
   });
 });

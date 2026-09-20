@@ -76,6 +76,8 @@ describe.skipIf(!HAS_TEST_DB)('queued orders', () => {
     plannedTarget: null,
     mistakes: [] as never[],
     lesson: null,
+    orderType: 'MARKET' as const,
+    limitPrice: null,
   });
 
   async function queue(userId: string, symbol: string, ltp: number, input: Record<string, unknown>, at: Date = TUE_EVENING) {

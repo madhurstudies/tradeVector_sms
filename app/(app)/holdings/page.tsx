@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { AutoRefresh } from '@/components/auto-refresh';
 import { PositionsTable } from '@/components/positions/positions-table';
 import { Card, EmptyState, Stat } from '@/components/ui/primitives';
-import { placeOrderAction } from '@/app/(app)/trade/actions';
+import { placeOrderAction, updatePlanAction } from '@/app/(app)/trade/actions';
 import { requireUser } from '@/lib/auth/session';
 import { formatPaise, formatSignedPaise } from '@/lib/money';
 import { getOpenPositionsView } from '@/lib/trading/open-positions';
@@ -36,11 +36,11 @@ export default async function Page() {
               <Stat label="P&L" value={formatSignedPaise(totals.unrealisedGrossPaise)} tone={tone(totals.unrealisedGrossPaise)} sub="before charges" />
               <Stat label="Net if sold now" value={formatSignedPaise(totals.netIfClosedNowPaise)} tone={tone(totals.netIfClosedNowPaise)} sub="after every charge, both ways" />
             </div>
-            <PositionsTable view={view} product="CNC" action={placeOrderAction} />
+            <PositionsTable view={view} product="CNC" action={placeOrderAction} planAction={updatePlanAction} />
           </>
         )}
         <p className="mt-4 border-t border-line pt-3 text-[11px] text-muted">
-          Prices are delayed and marked as such. &ldquo;Net if closed now&rdquo; sells the lot at the LTP through the same fill and charge model an order uses — delivery STT both ways, exchange and SEBI fees, GST, and ₹15.34 DP on the first sell of the scrip each day.
+          Prices are delayed and marked as such. &ldquo;Net if closed now&rdquo; sells the lot at the LTP through the same fill and charge model an order uses — delivery STT both ways, exchange and SEBI fees, GST, and ₹15.34 DP on the first sell of the scrip each day. A stop or target on the row is enforced on the day&apos;s bars — the position exits on the first bar that touches it — and a split or bonus on file rescales the row on its ex-date.
         </p>
       </Card>
     </div>

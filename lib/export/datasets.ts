@@ -26,7 +26,7 @@ export const DATASET_INFO: Record<Dataset, { title: string; body: string }> = {
 
 export const TRADES_HEADER = [
   'trade_id', 'order_id', 'position_id', 'executed_at_ist', 'trading_day_ist', 'symbol', 'exchange', 'isin', 'company', 'side', 'product', 'order_type', 'quantity',
-  'reference_ltp', 'quote_time_ist', 'fill_price', 'turnover', 'slippage_cost', 'brokerage', 'stt', 'exchange_txn', 'sebi_fee', 'stamp_duty', 'gst', 'dp_charge', 'total_charges',
+  'reference_ltp', 'quote_time_ist', 'fill_price', 'turnover', 'slippage_cost', 'brokerage', 'stt', 'exchange_txn', 'sebi_fee', 'stamp_duty', 'gst', 'dp_charge', 'squareoff_penalty', 'total_charges',
   'net_cash', 'charge_profile_version', 'fill_method',
 ] as const;
 
@@ -41,7 +41,7 @@ export function tradesCsv(rows: readonly OrderRow[]): string {
       trade.side, trade.product, order.orderType, trade.quantity,
       rupees(trade.referenceLtpPaise === null ? null : fromDb(trade.referenceLtpPaise)), istStamp(trade.quoteTime), rupees(fromDb(trade.fillPricePaise)), rupees(turnover),
       rupees(fromDb(charges.slippageCostPaise)), rupees(fromDb(charges.brokeragePaise)), rupees(fromDb(charges.sttPaise)), rupees(fromDb(charges.exchangeTxnPaise)),
-      rupees(fromDb(charges.sebiFeePaise)), rupees(fromDb(charges.stampDutyPaise)), rupees(fromDb(charges.gstPaise)), rupees(fromDb(charges.dpChargePaise)), rupees(total),
+      rupees(fromDb(charges.sebiFeePaise)), rupees(fromDb(charges.stampDutyPaise)), rupees(fromDb(charges.gstPaise)), rupees(fromDb(charges.dpChargePaise)), rupees(fromDb(charges.squareoffPenaltyPaise)), rupees(total),
       rupees(trade.side === 'BUY' ? neg(add(turnover, total)) : sub(turnover, total)), charges.profileVersion, trade.fillMethod,
     ]);
   }

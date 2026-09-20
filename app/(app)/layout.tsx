@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { ChartFab } from '@/components/chart/chart-fab';
+import { CheckOnLoad } from '@/components/check-on-load';
 import { DevBanner } from '@/components/dev-banner';
 import { Disclaimer } from '@/components/disclaimer';
 import { MarketStatus } from '@/components/market-status';
@@ -20,6 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="flex min-h-dvh flex-col">
       <DevBanner />
+      <CheckOnLoad live={marketClock.isLive(now)} />
 
       <header className="sticky top-0 z-10 border-b border-line bg-bg">
         <div className="mx-auto flex max-w-[1400px] items-center gap-3 px-4 py-2.5 md:gap-4">

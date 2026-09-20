@@ -33,10 +33,11 @@ import { tradeability } from '@/lib/market/instrument-master';
 import type { MarketClock } from '@/lib/market/market-clock';
 import { quoteAgeSeconds, type Quote } from '@/lib/market/provider';
 import { ZERO, abs, add, divRound, formatPaise, fromDb, neg, ratioBps, sub, times, type Paise } from '@/lib/money';
-import { istDateKey } from '@/lib/time/ist';
+import { istDateKey, istParts } from '@/lib/time/ist';
 import type { OrderInput } from './order-input';
 import { checkPlan } from './order-input';
 import { buildOrderPreview, type OrderPreview } from './preview';
+import { SQUAREOFF_MINUTE_OF_DAY } from './triggers';
 
 /** A quote older than this during the session is a failed refresh, not a price. */
 export const MAX_QUOTE_AGE_SEC = 30 * 60;
@@ -57,6 +58,29 @@ export interface PlaceOrderRequest {
    * — or the whole fill rolls back if the row was cancelled meanwhile.
    */
   queued?: { id: number; queuedAt: Date };
+  /**
+   * Set by the automation (`automation.ts`) for a fill decided on bars —
+   * a resting limit, the plan's stop or target, or the 15:20 square-off.
+   * `quote` is then the reference price the bar gave; market-hours and
+   * staleness checks are skipped (the bar already happened); exact fills
+   * pay no slippage; the exit reason is recorded; a square-off adds the
+   * broker's penalty to the charges.
+   */
+  execution?: AutomatedExecution;
+}
+
+export interface AutomatedExecution {
+  kind: 'LIMIT' | 'SL_HIT' | 'TP_HIT' | 'AUTO_SQUAREOFF';
+  /** The bar it happened in; its start becomes the trade's quote time. */
+  barStart: Date;
+  /** Limit and target fills are exact; the stop and the square-off are market fills with slippage. */
+  exact: boolean;
+  /** The limit or the trigger price, for the order row. */
+  pricePaise?: Paise;
+  /** ₹50 + GST when the broker squared you off (Charter §4.4). */
+  penaltyPaise?: Paise;
+  /** A marketable limit filled against the live quote: the usual market-hours and staleness checks still apply. */
+  live?: boolean;
 }
 
 export interface PlaceOrderDeps {
@@ -76,6 +100,8 @@ export type PlaceOrderResult =
       balanceAfterPaise: Paise;
       /** Set when this fill closed the position. */
       realisedNetPnlPaise: Paise | null;
+      /** Every charge on the fill, the square-off penalty included. */
+      chargesPaise: Paise;
     }
   | {
       status: 'REJECTED';
@@ -88,31 +114,40 @@ export type PlaceOrderResult =
 
 export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderDeps = {}): Promise<PlaceOrderResult> {
   const conn = deps.conn ?? db;
-  const { input, instrument, quote, rates, marketClock } = req;
+  const { input, instrument, quote, marketClock } = req;
+  const execution = req.execution ?? null;
+  // An exact fill (a limit, a target) is the price itself: no slippage in the preview.
+  const rates: ChargeRates = execution?.exact ? { ...req.rates, slippageBps: 0 } : req.rates;
   const isSeedData = req.isSeedData ?? false;
   const now = marketClock.now();
   const exchange = instrument.exchange as Exchange;
   const product: Product = input.product;
+  const penaltyPaise = execution?.penaltyPaise ?? ZERO;
 
   // ── Refusals that never become an order ─────────────────────────────────
   if (!instrument.isActive) return reject('That scrip is no longer listed');
   const t = tradeability(exchange, instrument.series ?? '');
   if (!t.cnc) return reject(t.reason ?? 'Not tradeable');
   if (product === 'MIS' && !t.mis) return reject(t.reason ?? 'MIS is not permitted on this scrip', 'product');
-  if (!marketClock.acceptsOrders(now)) {
+  // A bar-decided fill already happened; the evaluation may run after the close.
+  if ((!execution || execution.live) && !marketClock.acceptsOrders(now)) {
     return reject('Market is closed — orders are accepted 09:15–15:30 IST on trading days');
+  }
+  // The broker squares off from 15:20 and takes no new intraday position after it — nor would one have a 15:20 price to close at.
+  if (product === 'MIS' && input.side === 'BUY' && !req.queued && (!execution || execution.live) && istParts(now).minutesOfDay >= SQUAREOFF_MINUTE_OF_DAY) {
+    return reject('MIS positions cannot be opened from 15:20 — the broker is squaring off; use CNC', 'product');
   }
   if (!Number.isInteger(quote.ltpPaise) || quote.ltpPaise <= 0) {
     return reject(`No usable price for ${instrument.symbol}; refusing to fill`);
   }
-  // A queued fill uses the day's open by construction, however late the job runs.
-  if (!req.queued && quoteAgeSeconds(quote, now) > MAX_QUOTE_AGE_SEC) {
+  // A queued fill uses the day's open and a bar-decided fill its bar, however late the job runs.
+  if (!req.queued && (!execution || execution.live) && quoteAgeSeconds(quote, now) > MAX_QUOTE_AGE_SEC) {
     return reject('The last price is over 30 minutes old; refusing to fill on a stale quote');
   }
   // The plan was checked against the price the trader saw. A queued order's
   // open can gap through its stop or target overnight; that is a fact about
   // the trade, not a reason to refuse it.
-  const planErrors = req.queued ? {} : checkPlan(input.side, quote.ltpPaise, input.plannedSl, input.plannedTarget);
+  const planErrors = req.queued || execution ? {} : checkPlan(input.side, quote.ltpPaise, input.plannedSl, input.plannedTarget);
   const firstPlanError = Object.entries(planErrors)[0];
   if (firstPlanError) return reject(firstPlanError[1], firstPlanError[0]);
 
@@ -145,6 +180,9 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
       return { status: 'REJECTED', orderId, reason, field: 'quantity' };
     }
     if (input.side === 'SELL' && (!open || open.quantity < input.quantity)) {
+      // An automated exit finding nothing to exit was beaten to it by another run (the job and a page's check both saw the bar): no row.
+      // A trader's own queued order short of shares is an account-caused refusal and is recorded like any other.
+      if (execution && !execution.live && !req.queued) return { status: 'REJECTED', orderId: null, reason: 'Position already closed' };
       const held = open?.quantity ?? 0;
       const reason =
         held === 0
@@ -152,6 +190,10 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
           : `You hold ${held} ${instrument.symbol} (${product}); cannot sell ${input.quantity}`;
       const orderId = await insertRejected(tx, req, now, reason);
       return { status: 'REJECTED', orderId, reason, field: 'quantity' };
+    }
+    // An automated exit sells the whole position as it was judged; one that changed meanwhile (a split applied, a partial sell) is judged again next run, never sold in part.
+    if (input.side === 'SELL' && execution && !execution.live && !req.queued && open!.quantity !== input.quantity) {
+      return { status: 'REJECTED', orderId: null, reason: 'Position changed since it was judged' };
     }
 
     // ── The fill ─────────────────────────────────────────────────────────
@@ -162,7 +204,9 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
         instrumentId: instrument.id,
         side: input.side,
         product,
-        orderType: 'MARKET',
+        orderType: orderTypeOf(execution),
+        limitPricePaise: execution && (execution.kind === 'LIMIT' || execution.kind === 'TP_HIT') ? (execution.pricePaise ?? null) : null,
+        triggerPricePaise: execution?.kind === 'SL_HIT' ? (execution.pricePaise ?? null) : null,
         quantity: input.quantity,
         stoplossPaise: input.plannedSl,
         targetPaise: input.plannedTarget,
@@ -179,12 +223,18 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
 
     const fill = preview.fill.fillPaise;
     const charges = preview.charges;
+    // Where a stop/target walk starts: after the bar the entry sat in — a bar-decided fill's bar; the instant before the open for a
+    // queued fill (the fill IS the open, the whole opening bar comes after it); now for a live fill.
+    const cursor = execution && !execution.live ? execution.barStart : req.queued ? new Date(quote.quoteTime.getTime() - 1) : now;
+    // Every charge the fill carries — the engine's lines plus, on a square-off, the broker's penalty.
+    const chargesTotal = add(charges.totalPaise, penaltyPaise);
     let positionId: number;
     let positionStatus: 'OPEN' | 'CLOSED' = 'OPEN';
     let realisedNetPnlPaise: Paise | null = null;
 
     if (input.side === 'BUY') {
       if (open) {
+        const hadPlan = open.plannedSlPaise !== null || open.plannedTargetPaise !== null;
         const newQty = open.quantity + input.quantity;
         const cost = add(times(fromDb(open.avgEntryPaise), open.quantity), preview.turnoverPaise);
         await tx
@@ -192,10 +242,10 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
           .set({
             quantity: newQty,
             avgEntryPaise: divRound(cost, newQty),
-            totalChargesPaise: add(fromDb(open.totalChargesPaise), charges.totalPaise),
-            plannedSlPaise: open.plannedSlPaise ?? input.plannedSl,
-            plannedTargetPaise: open.plannedTargetPaise ?? input.plannedTarget,
-            riskPerSharePaise: open.riskPerSharePaise ?? riskPerShare(fill, input.plannedSl),
+            totalChargesPaise: add(fromDb(open.totalChargesPaise), chargesTotal),
+            // A position with a plan keeps it whole — a field the add-on brings would be judged on bars from before it existed;
+            // change a plan from Positions, which judges the old one first. A plan-less position takes the add-on's plan, dated from the add-on.
+            ...(hadPlan ? {} : { plannedSlPaise: input.plannedSl, plannedTargetPaise: input.plannedTarget, riskPerSharePaise: riskPerShare(fill, input.plannedSl), stopsCheckedAt: cursor }),
           })
           .where(eq(positions.id, open.id));
         positionId = open.id;
@@ -209,11 +259,12 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
             status: 'OPEN',
             quantity: input.quantity,
             avgEntryPaise: fill,
-            totalChargesPaise: charges.totalPaise,
+            totalChargesPaise: chargesTotal,
             plannedSlPaise: input.plannedSl,
             plannedTargetPaise: input.plannedTarget,
             riskPerSharePaise: riskPerShare(fill, input.plannedSl),
             openedAt: now,
+            stopsCheckedAt: cursor,
             isSeedData,
           })
           .returning({ id: positions.id });
@@ -224,17 +275,19 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
       // Guarded above: `open` exists and covers the quantity.
       //
       // Realised P&L comes from the position's own trades, not from the
-      // rounded average: cost is allocated to the shares sold in proportion
-      // to the shares bought, so a full close reconciles with the ledger to
-      // the paisa — closing cash minus opening cash IS the net P&L.
+      // rounded average: the cost of everything sold so far is what was paid
+      // minus what the shares still held carry at the average — so a full
+      // close reconciles with the ledger to the paisa (closing cash minus
+      // opening cash IS the net P&L), and a split in between (the average
+      // and the remaining quantity both rescaled, Charter §6) changes nothing.
       const pos = open!;
       const remaining = pos.quantity - input.quantity;
       const legs = await positionLegs(tx, pos.id);
       const soldTotal = legs.soldQty + input.quantity;
       const exitProceeds = add(legs.soldTurnover, preview.turnoverPaise);
-      const allocatedCost = divRound(times(legs.boughtTurnover, soldTotal), legs.boughtQty);
+      const allocatedCost = sub(legs.boughtTurnover, times(fromDb(pos.avgEntryPaise), remaining));
       const realisedGross = sub(exitProceeds, allocatedCost);
-      const totalCharges = add(fromDb(pos.totalChargesPaise), charges.totalPaise);
+      const totalCharges = add(fromDb(pos.totalChargesPaise), chargesTotal);
       const netPnl = sub(realisedGross, totalCharges);
       const closed = remaining === 0;
       const risk = fromDb(pos.riskPerSharePaise);
@@ -251,7 +304,7 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
           ...(closed
             ? {
                 status: 'CLOSED',
-                exitReason: 'MANUAL',
+                exitReason: exitReasonOf(execution),
                 closedAt: now,
                 holdingPeriodSec: Math.floor((now.getTime() - pos.openedAt.getTime()) / 1000),
                 tradeStyle: tradeStyle(pos.openedAt, now),
@@ -290,10 +343,10 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
         quantity: input.quantity,
         fillPricePaise: fill,
         referenceLtpPaise: quote.ltpPaise,
-        quoteTime: quote.quoteTime,
+        quoteTime: execution && !execution.live ? execution.barStart : quote.quoteTime,
         turnoverPaise: preview.turnoverPaise,
         executedAt: now,
-        fillMethod: req.queued ? 'amo_open' : 'live_ltp',
+        fillMethod: execution && !execution.live ? 'candle_reconstruct' : req.queued ? 'amo_open' : 'live_ltp',
         isSeedData,
       })
       .returning({ id: trades.id });
@@ -309,7 +362,8 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
       gstPaise: charges.gstPaise,
       dpChargePaise: charges.dpChargePaise,
       slippageCostPaise: preview.slippageCostPaise,
-      totalPaise: charges.totalPaise,
+      squareoffPenaltyPaise: penaltyPaise,
+      totalPaise: chargesTotal,
       profileVersion: charges.profileVersion,
       computedAt: now,
     });
@@ -317,10 +371,10 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
     if (deps.beforeLedger) await deps.beforeLedger();
 
     // ── Ledger: the shares, then the charges, each with its running balance ──
-    const label = `${input.side} ${input.quantity} ${instrument.symbol} @ ${formatPaise(fill)} (${product}${req.queued ? ', queued, filled at the open' : ''})`;
+    const label = `${input.side} ${input.quantity} ${instrument.symbol} @ ${formatPaise(fill)} (${product}${labelSuffix(req)})`;
     const sharesDelta = input.side === 'BUY' ? neg(preview.turnoverPaise) : preview.turnoverPaise;
     const afterShares = add(cash, sharesDelta);
-    const afterCharges = sub(afterShares, charges.totalPaise);
+    const afterCharges = sub(afterShares, chargesTotal);
     await tx.insert(ledgerEntries).values([
       {
         userId: req.userId,
@@ -336,11 +390,11 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
       {
         userId: req.userId,
         entryType: 'CHARGE',
-        amountPaise: neg(charges.totalPaise),
+        amountPaise: neg(chargesTotal),
         balanceAfter: afterCharges,
         referenceType: 'trade',
         referenceId: trade.id,
-        description: `Charges on ${label}`,
+        description: penaltyPaise > 0 ? `Charges on ${label}, incl. ₹${formatPaise(penaltyPaise).slice(1)} square-off penalty` : `Charges on ${label}`,
         createdAt: now,
         isSeedData,
       },
@@ -355,8 +409,47 @@ export async function placeMarketOrder(req: PlaceOrderRequest, deps: PlaceOrderD
       preview,
       balanceAfterPaise: afterCharges,
       realisedNetPnlPaise,
+      chargesPaise: chargesTotal,
     };
   });
+}
+
+function orderTypeOf(execution: AutomatedExecution | null): string {
+  switch (execution?.kind) {
+    case 'LIMIT':
+    case 'TP_HIT':
+      return 'LIMIT';
+    case 'SL_HIT':
+      return 'SL_M';
+    default:
+      return 'MARKET';
+  }
+}
+
+function exitReasonOf(execution: AutomatedExecution | null): string {
+  switch (execution?.kind) {
+    case 'SL_HIT':
+    case 'TP_HIT':
+    case 'AUTO_SQUAREOFF':
+      return execution.kind;
+    default:
+      return 'MANUAL';
+  }
+}
+
+function labelSuffix(req: PlaceOrderRequest): string {
+  switch (req.execution?.kind) {
+    case 'LIMIT':
+      return ', limit';
+    case 'SL_HIT':
+      return ', stop loss hit';
+    case 'TP_HIT':
+      return ', target hit';
+    case 'AUTO_SQUAREOFF':
+      return ', auto square-off';
+    default:
+      return req.queued ? ', queued, filled at the open' : '';
+  }
 }
 
 function reject(reason: string, field?: string): PlaceOrderResult {
@@ -371,7 +464,8 @@ export async function insertRejected(tx: Tx, req: PlaceOrderRequest, now: Date, 
       instrumentId: req.instrument.id,
       side: req.input.side,
       product: req.input.product,
-      orderType: 'MARKET',
+      orderType: orderTypeOf(req.execution ?? null),
+      limitPricePaise: req.execution?.kind === 'LIMIT' ? (req.execution.pricePaise ?? null) : null,
       quantity: req.input.quantity,
       stoplossPaise: req.input.plannedSl,
       targetPaise: req.input.plannedTarget,
@@ -437,23 +531,22 @@ function tradeStyle(openedAt: Date, closedAt: Date): 'INTRADAY' | 'SWING' | 'POS
   return days <= 10 ? 'SWING' : 'POSITIONAL';
 }
 
+/** The position's trades summed as executed — after a split the quantities are in old shares, the money is not. */
 interface PositionLegs {
-  boughtQty: number;
   boughtTurnover: Paise;
   soldQty: number;
   soldTurnover: Paise;
   buyOrderIds: number[];
 }
 
-async function positionLegs(tx: Tx, positionId: number): Promise<PositionLegs> {
+export async function positionLegs(tx: Tx, positionId: number): Promise<PositionLegs> {
   const rows = await tx
     .select({ quantity: trades.quantity, side: trades.side, turnoverPaise: trades.turnoverPaise, orderId: trades.orderId })
     .from(trades)
     .where(eq(trades.positionId, positionId));
-  const out: PositionLegs = { boughtQty: 0, boughtTurnover: ZERO, soldQty: 0, soldTurnover: ZERO, buyOrderIds: [] };
+  const out: PositionLegs = { boughtTurnover: ZERO, soldQty: 0, soldTurnover: ZERO, buyOrderIds: [] };
   for (const r of rows) {
     if (r.side === 'BUY') {
-      out.boughtQty += r.quantity;
       out.boughtTurnover = add(out.boughtTurnover, fromDb(r.turnoverPaise));
       out.buyOrderIds.push(r.orderId);
     } else {

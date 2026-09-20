@@ -15,6 +15,7 @@ export const NAV_ITEMS = [
   { href: '/holdings', label: 'Holdings', short: 'Hold', soon: false },
   { href: '/funds', label: 'Funds', short: 'Funds', soon: false },
   { href: '/export', label: 'Export', short: 'Export', soon: false },
+  { href: '/analytics', label: 'Analytics', short: 'Stats', soon: false },
 ] as const;
 
 export function DesktopNav() {
@@ -49,7 +50,7 @@ export function MobileNav() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-8 border-t border-line bg-bg md:hidden"
+      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-9 border-t border-line bg-bg md:hidden"
       aria-label="Primary"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >

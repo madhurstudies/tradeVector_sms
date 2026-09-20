@@ -17,7 +17,7 @@
 
 import type { Db } from '@/lib/db';
 import { type SeedSymbol, type SeedUserEmail } from '@/lib/db/seed-data';
-import { queuedRelianceBuy } from '@/lib/dev/scenario-seeds';
+import { itcWithoutPlan, queuedRelianceBuy, restingRelianceLimit } from '@/lib/dev/scenario-seeds';
 import type { DevProvider } from '@/lib/dev/state';
 import { TIME_PRESETS, type TimePreset } from '@/lib/time/presets';
 
@@ -33,7 +33,8 @@ export type Feature =
   | 'history'
   | 'export'
   | 'settings'
-  | 'chart';
+  | 'chart'
+  | 'automation';
 
 export const FEATURE_LABELS: Record<Feature, string> = {
   auth: 'Auth',
@@ -48,6 +49,7 @@ export const FEATURE_LABELS: Record<Feature, string> = {
   export: 'Export',
   settings: 'Settings',
   chart: 'Chart',
+  automation: 'Stops, limits, square-off',
 };
 
 export interface SeedContext {
@@ -383,7 +385,7 @@ export const SCENARIOS: readonly Scenario[] = [
     description: 'intraday@local · clock at 15:22 · the MIS position is still open',
     route: '/positions',
     setup: { user: 'intraday@local', time: 'duringSquareoff' },
-    expect: ['Banner: "Square-off window. Close MIS positions before 15:30 — nothing here will do it for you."', 'Close still works (orders accepted until 15:30)'],
+    expect: ['Banner: "Square-off window. Anything still open at 15:30 is squared off at the 15:20 price with the broker\'s ₹50 + GST penalty"', 'Close still works (orders accepted until 15:30)'],
   },
   {
     id: 'positions-mis-not-squared-off',
@@ -394,7 +396,7 @@ export const SCENARIOS: readonly Scenario[] = [
     description: 'intraday@local · clock the next morning · the position opened yesterday is still there',
     route: '/positions',
     setup: { user: 'intraday@local', time: '2026-09-16T10:00:00+05:30' },
-    expect: ['Red banner: opened on an earlier trading day, a real broker would have squared it off at 15:20', 'Row carries a "not squared off" badge and is tinted; Close fills at today\'s price'],
+    expect: ['Red banner: opened on an earlier trading day; the 15:40 job squares it off at that day\'s 15:20 price plus ₹50 + GST once the bars are in', 'Row carries a "not squared off" badge and is tinted; Close still fills at today\'s price', 'Opening the page during the session (or /dev → run automation now) squares it off: exit reason AUTO_SQUAREOFF, the penalty line in the breakdown'],
   },
   {
     id: 'charges-intraday-cap-binds',
@@ -433,7 +435,7 @@ export const SCENARIOS: readonly Scenario[] = [
       'Banner: "Market closed — queues for the open. Fills at the opening price on 16 Sep 2026, 09:15 IST"',
       'The preview still computes at the last price (fill ₹1,258.15 for a buy) and the button reads QUEUE BUY',
       'Thesis is still required; on submit: "Queued: BUY … will fill at the opening price on 16 Sep 2026, 09:15"',
-      'Orders page: "Queued for the open · 1" with the estimate, "Fills at 16 Sep 2026, 09:15", and a Cancel button; no order row yet; Funds unchanged',
+      'Orders page: "Pending orders · 1" with the estimate, "at the open, 16 Sep 2026, 09:15", and a Cancel button; no order row yet; Funds unchanged',
       'A second queued BUY that the remaining cash cannot cover is REJECTED and recorded, with the committed amount in the reason',
     ],
   },
@@ -444,15 +446,15 @@ export const SCENARIOS: readonly Scenario[] = [
     week: 3,
     focus: true,
     status: 'ready',
-    description: 'funded@local · BUY 50 RELIANCE queued Tue 17:00 · clock at Wed 09:40, open ₹1,260.00, LTP ₹1,265.00 · Fill now on the Orders page',
+    description: 'funded@local · BUY 50 RELIANCE queued Tue 17:00 · clock at Wed 09:40, open ₹1,260.00, LTP ₹1,265.00 · Check now on the Orders page',
     route: '/orders',
     setup: { user: 'funded@local', time: '2026-09-16T09:40:00+05:30', quotes: { RELIANCE: 126_500 }, dayOpens: { RELIANCE: 126_000 }, seed: queuedRelianceBuy },
     expect: [
-      '"Queued for the open · 1" shows the request with a Fill now button (the 09:35 job would have done this)',
-      'Fill now: the request becomes FILLED → order #; the order row says placed 15 Sep 2026, 17:00 and fill ₹1,260.65 (open ₹1,260.00 + 5 bps, rounded up) — not the ₹1,265 LTP',
+      '"Pending orders · 1" shows the request with a Check now button (the 09:35 job would have done this — and any page opened during the session runs the same check)',
+      'Check now: the request becomes FILLED → order #; the order row says placed 15 Sep 2026, 17:00 and fill ₹1,260.65 (open ₹1,260.00 + 5 bps, rounded up) — not the ₹1,265 LTP',
       'Breakdown: "Quote 16 Sep 2026, 09:15:00 IST · executed 09:40 · queued after hours, filled at the open"; charges on ₹63,032.50',
       'Funds: TRADE_DEBIT ₹63,032.50 and CHARGE rows at 09:40; Holdings shows 50 RELIANCE @ ₹1,260.65 with SL 1,230 / target 1,310',
-      'Fill now again does nothing (idempotent); /dev/api {"action":"fill-queued"} reports filled 0',
+      'Check now again does nothing (idempotent); /dev/api {"action":"fill-queued"} reports filled 0',
     ],
   },
   {
@@ -465,7 +467,7 @@ export const SCENARIOS: readonly Scenario[] = [
     route: '/orders',
     setup: { user: 'funded@local', time: '2026-09-15T21:00:00+05:30', quotes: { RELIANCE: 125_750 }, seed: queuedRelianceBuy },
     expect: [
-      'The request shows QUEUED with Cancel; no Fill now (the market is shut)',
+      'The request shows QUEUED with Cancel; no Check now (the market is shut)',
       'Cancel → CANCELLED, "Cancelled by you before the open"; no order row, Funds unchanged',
       'The cash it had committed is free again: a new queued BUY of the same size is accepted',
     ],
@@ -484,6 +486,133 @@ export const SCENARIOS: readonly Scenario[] = [
       'On BUY the ask is underlined (the side you take); switch to SELL and the bid is',
       'The ? next to it opens /help/bid-ask in a new tab: the order-book playground, hover on a level, Buy 500 / Sell 500 at market',
       'Fill price below equals the underlined side, always',
+    ],
+  },
+
+  // ── Month 2: limit orders, enforced stops / targets, square-off, corporate actions ──
+  {
+    id: 'order-limit-resting',
+    title: 'Limit order — rests for the session, or fills at once if marketable',
+    feature: 'automation',
+    week: 4,
+    focus: true,
+    status: 'ready',
+    description: 'funded@local · mid-session · B on RELIANCE at ₹1,257.50 · Type LMT',
+    route: '/watchlist',
+    setup: { user: 'funded@local', time: 'midSession', quotes: { RELIANCE: 125_750 } },
+    expect: [
+      'Type LMT shows a Limit price box; at 1250 it says "rests until the price falls to it", the fill line reads "Fill price (your limit, no slippage) ₹1,250.00", slippage cost ₹0.00, button BUY LIMIT',
+      'A limit off the tick (1250.02) blocks: "Limit price must be a multiple of ₹0.05 at this price"',
+      'Submit at 1250 with a thesis: "Limit order resting: BUY 50 RELIANCE (CNC) at ₹1,250.00, good for the session until 15:30 today"',
+      'Orders page: "Pending orders · 1" — LMT ₹1,250.00, estimate "at the limit, no slippage", fills "when the price reaches it · session of 2026-09-15", Cancel',
+      'Back in the window, LMT at 1260: "past the price — fills at once"; submit → "Bought 50 RELIANCE @ ₹1,258.15 (CNC, limit)" — the market fill, because it was better than your limit; order row LIMIT at ₹1,260.00',
+    ],
+  },
+  {
+    id: 'order-limit-fills-on-bar',
+    title: 'A resting limit fills on the first bar that reaches it',
+    feature: 'automation',
+    week: 4,
+    focus: true,
+    status: 'ready',
+    description: 'funded@local · BUY 50 RELIANCE LIMIT ₹1,250 placed Wed 10:00 · clock Wed 12:30 with RELIANCE at ₹1,255 — the one-minute bars since 10:00 dip through the limit at 10:13',
+    route: '/orders',
+    setup: { user: 'funded@local', time: '2026-09-16T12:30:00+05:30', quotes: { RELIANCE: 125_500 }, seed: restingRelianceLimit },
+    expect: [
+      'Opening the page during the session runs the check: "Pending orders · 0" and the request reads FILLED → order #',
+      'The order row: BUY · CNC · LIMIT at ₹1,250.00, fill ₹1,250.00 exactly (no slippage), placed 16 Sep 2026, 10:00',
+      'Breakdown: "Bar 16 Sep 2026, 10:13:00 IST · executed 12:30 · decided on the bar, filled at the limit with no slippage" — that bar opened ₹1,250.25 and dipped to ₹1,249.50; slippage cost ₹0.00',
+      'Holdings: 50 RELIANCE @ ₹1,250.00 with SL 1,230 / target 1,310; Funds: TRADE_DEBIT ₹62,500.00 + CHARGE',
+      '/dev/api {"action":"automate"} again: limits 0 filled (idempotent)',
+    ],
+  },
+  {
+    id: 'automation-stop-hit',
+    title: 'Stop loss hit on a bar — the position exits without you',
+    feature: 'automation',
+    week: 4,
+    focus: true,
+    status: 'ready',
+    description: 'holdings@local · 50 RELIANCE @ ₹1,258.15 with SL 1,230 (bought Tue 12:30) · clock Wed 12:30 with RELIANCE at ₹1,225 — the bars since entry (Tuesday on 5-minute, Wednesday on 1-minute once the fixture has them, from 09:46) gap through the stop on Wednesday morning',
+    route: '/holdings',
+    setup: { user: 'holdings@local', time: '2026-09-16T12:30:00+05:30', quotes: { RELIANCE: 122_500 } },
+    expect: [
+      'Opening Holdings during the session runs the check and refreshes: the RELIANCE row is gone (TCS, without a plan, stays)',
+      'Orders: SELL 50 RELIANCE · CNC · SL_M, trigger ₹1,230.00, fill ₹1,223.10 — the 09:46 bar opened at ₹1,223.75, through the stop, so the open is the reference, less 5 bps, rounded down to the tick; status FILLED',
+      'Breakdown: "Bar 16 Sep 2026, 09:46:00 IST · executed 12:30 · stop loss hit — decided on the bar, filled like a market order"; thesis "Stop loss ₹1,230.00 hit on the 09:46 bar (high ₹1,223.85, low ₹1,223.70) — automatic exit as planned at entry"',
+      'Dashboard: one closed trade, net P&L −₹1,905.48 after charges (DP ₹15.34 included); Funds shows TRADE_CREDIT ₹61,155.00 + CHARGE at 12:30',
+      'Run automation again (/dev): stops 0 — nothing left to do',
+    ],
+  },
+  {
+    id: 'automation-target-hit',
+    title: 'Target hit on a bar — exits at the target, no slippage',
+    feature: 'automation',
+    week: 4,
+    status: 'ready',
+    description: 'holdings@local · 50 RELIANCE with target 1,310 (bought Tue 12:30) · clock Tue 14:00 with RELIANCE at ₹1,310 — the one-minute bars since entry touch the target at 13:34',
+    route: '/holdings',
+    setup: { user: 'holdings@local', time: '2026-09-15T14:00:00+05:30', quotes: { RELIANCE: 131_000 } },
+    expect: [
+      'Opening Holdings runs the check: the RELIANCE row is gone',
+      'Orders: SELL 50 RELIANCE · CNC · LIMIT at ₹1,310.00, fill ₹1,310.00 exactly — the 13:34 bar opened ₹1,307.95 and reached ₹1,310.30; slippage cost ₹0.00',
+      'Breakdown: "Bar 15 Sep 2026, 13:34:00 IST · executed 14:00 · decided on the bar, filled at the limit with no slippage"; thesis "Target ₹1,310.00 hit on the 13:34 bar …"',
+      'Dashboard: net P&L +₹2,434.34 after charges; the exit reason on the position is TP_HIT (Export → positions.csv)',
+      'If a bar had touched both the stop and the target, the stop would have won unless the bar opened at or above the target',
+    ],
+  },
+  {
+    id: 'automation-squareoff',
+    title: 'MIS left open at 15:30 — squared off at 15:20 with the penalty',
+    feature: 'automation',
+    week: 4,
+    focus: true,
+    status: 'ready',
+    description: 'intraday@local · 100 ITC MIS @ ₹435.25 (Tue 12:30), stop and target removed · clock Tue 15:45 · /dev → run automation now',
+    route: '/positions',
+    setup: { user: 'intraday@local', time: '2026-09-15T15:45:00+05:30', quotes: { ITC: 43_500 }, seed: itcWithoutPlan },
+    expect: [
+      'Positions shows the ITC row after the close with "· stop widened" (the seed removed the plan, which counts); the pages do not run the check outside the session — the 15:40 job does',
+      '/dev → "run automation now": "squared off 1"; Positions is empty',
+      'Orders: SELL 100 ITC · MIS · MARKET, "Bar 15 Sep 2026, 15:20:00 IST · decided on the bar (auto square-off at 15:20)"; fill ₹432.90 — the 15:20 bar\'s open (₹433.15) less 5 bps, rounded down to the tick',
+      'Breakdown has the extra line "Auto square-off penalty (₹50 + GST) ₹59.00" inside Total charges ₹86.94; the CHARGE ledger row says "incl. ₹59.00 square-off penalty"; net P&L −₹339.97',
+      'Thesis: "Auto square-off: MIS position not closed by 15:20 on 2026-09-15 …"; exit reason AUTO_SQUAREOFF; run again → squared off 0',
+      'With the seeded stop (431) still in place, the 13:00 bar would have exited it as SL_HIT instead — no penalty',
+    ],
+  },
+  {
+    id: 'positions-plan-edit',
+    title: 'Edit the stop / target after entry — every change recorded',
+    feature: 'automation',
+    week: 4,
+    status: 'ready',
+    description: 'holdings@local · mid-session · "edit plan" on the RELIANCE holding (SL 1,230 / target 1,310, LTP ₹1,257.50)',
+    route: '/holdings',
+    setup: { user: 'holdings@local', time: 'midSession', quotes: { RELIANCE: 125_750 } },
+    expect: [
+      '"edit plan" under the RELIANCE row opens SL / Target / reason; SL 1240, target 1320, reason "trailing" → "Plan updated (stoploss, target) — recorded."; the row reads SL ₹1,240.00 · target ₹1,320.00',
+      'SL 1220 → the row gains "· stop widened" (lowering or removing a stop is widening; Charter §15.3 adherence)',
+      'SL 1300 (above the price) → "Stop loss must be below the current price"; target 1200 → "Target must be above the current price"',
+      '/dev/api {"action":"inspect"} → order_modifications: one row per changed field against the entry order, old → new value, with the reason',
+      'The automation evaluates the NEW plan from the next bar on: set RELIANCE to ₹1,210 and reload — the stop at 1,220 exits the position',
+    ],
+  },
+  {
+    id: 'corporate-action-split',
+    title: 'Corporate action — a split rescales the position, the gap flag, dividends',
+    feature: 'automation',
+    week: 4,
+    status: 'ready',
+    description: 'holdings@local · Wed 16 Sep 12:30, the day after the seeded buy · RELIANCE opened at ₹629.00 against a ₹1,257.50 close (a 1:2 split not yet on file)',
+    route: '/holdings',
+    setup: { user: 'holdings@local', time: '2026-09-16T12:30:00+05:30', quotes: { RELIANCE: 62_875 }, dayOpens: { RELIANCE: 62_900 } },
+    expect: [
+      'The RELIANCE row shows P&L −₹31,470.00 (a 50 % "loss"; net if closed now −₹31,609.36) and a red "gap −49.98% — split?" badge (the fixture\'s previous close is ₹1,257.50) linking to Settings → Corporate actions',
+      'Record: RELIANCE · Split · from 1 to 2 · ex-date today (2026-09-16; only shares held before the ex-date are entitled, so yesterday\'s buy is) → "Recorded and applied: 1 open position rescaled."',
+      'Holdings: 100 RELIANCE @ ₹629.08 (cost unchanged: ₹62,907.50), SL ₹615.00 / target ₹655.00, P&L about −₹20 — the gap badge is gone (an action is on file)',
+      'Settings → Corporate actions lists it: source manual, applied at 12:30; recording the same split again is refused ("already has a split on 2026-09-16 on file")',
+      'Record a Dividend ₹5.50 ex-date today → Funds gains a DIVIDEND row of ₹550.00 (100 shares × ₹5.50); positions in MIS never receive one',
+      'A split with "to" ≤ "from" is refused: "A split turns one share into more than one"',
     ],
   },
 

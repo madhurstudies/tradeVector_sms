@@ -7,10 +7,11 @@ import { useFormStatus } from 'react-dom';
 import { Badge, Button, Input, cx } from '@/components/ui/primitives';
 import { EMPTY_FORM_STATE, type FormState } from '@/lib/auth/form-state';
 import type { ChargeRates, Exchange, Product, Side } from '@/lib/charges/types';
-import { quoteAgeSeconds, type Quote } from '@/lib/market/provider';
-import { formatPaise, formatSignedPaise, parseRupees, ratioBps, sub, type Paise } from '@/lib/money';
+import { quoteAgeSeconds, type Quote, isDelayed } from '@/lib/market/provider';
+import { formatPaise, formatPaiseBare, formatSignedPaise, parseRupees, ratioBps, sub, type Paise } from '@/lib/money';
 import { formatIST, formatISTTime } from '@/lib/time/ist';
-import { EMOTIONS, MISTAKE_TAGS, SETUP_TAGS, THESIS_MIN, checkPlan, riskReward } from '@/lib/trading/order-input';
+import { EMOTIONS, MISTAKE_TAGS, SETUP_TAGS, THESIS_MIN, checkLimit, checkPlan, riskReward } from '@/lib/trading/order-input';
+import { isMarketable } from '@/lib/trading/triggers';
 import { buildOrderPreview } from '@/lib/trading/preview';
 
 export interface TradeInstrument {
@@ -109,6 +110,8 @@ export function TradeWindow(props: TradeWindowProps) {
   const [state, formAction] = useActionState(props.action, EMPTY_FORM_STATE);
   const [side, setSide] = useState<Side>(props.initialSide);
   const [product, setProduct] = useState<Product>(props.initialProduct ?? 'CNC');
+  const [orderType, setOrderType] = useState<'MARKET' | 'LIMIT'>('MARKET');
+  const [limitText, setLimitText] = useState('');
   const [qtyText, setQtyText] = useState(state.values?.quantity ?? String(props.initialQuantity ?? 1));
   const [slText, setSlText] = useState('');
   const [targetText, setTargetText] = useState('');
@@ -136,25 +139,43 @@ export function TradeWindow(props: TradeWindowProps) {
   const quantity = /^\d+$/.test(qtyText.trim()) ? Number(qtyText.trim()) : 0;
   const sl = parseRupees(slText) ?? null;
   const target = parseRupees(targetText) ?? null;
+  const limit = parseRupees(limitText) ?? null;
+  const isLimit = orderType === 'LIMIT';
+  const limitError = isLimit ? checkLimit('LIMIT', limit) : null;
+  // A limit order fills at its price and pays no slippage; the preview is built at the limit.
+  const marketable = isLimit && quote && limit !== null && limit > 0 ? isMarketable(side, limit, quote.ltpPaise) : false;
+  const referencePaise = isLimit && limit !== null && limit > 0 ? limit : quote?.ltpPaise ?? null;
 
   const preview = useMemo(() => {
-    if (!quote || quantity < 1 || quantity > 1_000_000) return null;
+    if (!quote || referencePaise === null || quantity < 1 || quantity > 1_000_000) return null;
     try {
-      return buildOrderPreview({ side, product, exchange: instrument.exchange, quantity, ltpPaise: quote.ltpPaise, rates, cashPaise, dpAlreadyChargedToday });
+      return buildOrderPreview({ side, product, exchange: instrument.exchange, quantity, ltpPaise: referencePaise, rates: isLimit ? { ...rates, slippageBps: 0 } : rates, cashPaise, dpAlreadyChargedToday });
     } catch {
       return null;
     }
-  }, [quote, quantity, side, product, instrument.exchange, rates, cashPaise, dpAlreadyChargedToday]);
+  }, [quote, referencePaise, isLimit, quantity, side, product, instrument.exchange, rates, cashPaise, dpAlreadyChargedToday]);
+  // The modelled book is the market's, at the LTP with the real slippage — a limit order rests against it, it does not redefine it.
+  const book = useMemo(() => {
+    if (!preview) return null;
+    if (!isLimit || !quote) return preview.book;
+    try {
+      return buildOrderPreview({ side, product, exchange: instrument.exchange, quantity, ltpPaise: quote.ltpPaise, rates, cashPaise, dpAlreadyChargedToday }).book;
+    } catch {
+      return preview.book;
+    }
+  }, [preview, isLimit, quote, side, product, instrument.exchange, quantity, rates, cashPaise, dpAlreadyChargedToday]);
 
-  const planErrors = quote ? checkPlan(side, quote.ltpPaise, sl && sl > 0 ? sl : null, target && target > 0 ? target : null) : {};
+  const planErrors = referencePaise !== null ? checkPlan(side, referencePaise, sl && sl > 0 ? sl : null, target && target > 0 ? target : null) : {};
   const rr = quote && preview ? riskReward(preview.fill.fillPaise, sl && sl > 0 ? sl : null, target && target > 0 ? target : null) : null;
 
   const change = quote?.prevClosePaise ? sub(quote.ltpPaise, quote.prevClosePaise) : null;
   const changePct = quote?.prevClosePaise && change !== null ? ratioBps(change, quote.prevClosePaise) / 100 : null;
   const heldQty = held[product];
   const thesisOk = thesis.trim().length >= THESIS_MIN;
-  const queueing = Boolean(quote) && !acceptsOrders;
-  const blocked = !quote ? 'No price available' : !thesisOk ? `Thesis needs ${THESIS_MIN} characters` : null;
+  // A market order after hours queues for the open; a limit rests (this session, or the next) unless it is marketable now.
+  const queueing = Boolean(quote) && !acceptsOrders && !isLimit;
+  const resting = Boolean(quote) && isLimit && !marketable;
+  const blocked = !quote ? 'No price available' : limitError ? limitError : !thesisOk ? `Thesis needs ${THESIS_MIN} characters` : null;
   const pctText = (bps: number) => `${bps >= 0 ? '+' : ''}${(bps / 100).toFixed(2)}%`;
 
   return (
@@ -218,8 +239,8 @@ export function TradeWindow(props: TradeWindowProps) {
                   ) : null}
                 </div>
                 <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted">
-                  <Badge tone="warn">DELAYED</Badge>
-                  <span className="tnum">quoted {formatISTTime(quote.quoteTime)} IST · {Math.round(quoteAgeSeconds(quote, now) / 60)} min ago · {quote.source}</span>
+                  {isDelayed(quote, now) ? <Badge tone="warn">DELAYED</Badge> : null}
+                  <span className="tnum">quoted {formatISTTime(quote.quoteTime)} IST · {quoteAgeSeconds(quote, now) < 60 ? `${quoteAgeSeconds(quote, now)}s` : `${Math.round(quoteAgeSeconds(quote, now) / 60)} min`} ago · {quote.source}</span>
                 </p>
               </>
             ) : (
@@ -270,7 +291,25 @@ export function TradeWindow(props: TradeWindowProps) {
                     ]}
                   />
                   <span className="text-xs text-muted">Type</span>
-                  <Toggle name="orderType" value="MARKET" onChange={() => {}} options={[{ value: 'MARKET', label: 'MKT' }, { value: 'LIMIT', label: 'LMT', disabled: true, title: 'Month 2' }, { value: 'SL', label: 'SL', disabled: true, title: 'Month 2' }]} />
+                  <Toggle
+                    name="orderType"
+                    value={orderType}
+                    onChange={setOrderType}
+                    options={[
+                      { value: 'MARKET', label: 'MKT', title: 'Fills now at the market price (after hours: at the next open)' },
+                      { value: 'LIMIT', label: 'LMT', title: 'Rests until the price reaches your limit; good for the session' },
+                    ]}
+                  />
+                  {isLimit ? (
+                    <>
+                      <label htmlFor="tw-limit" className="text-xs text-muted">Limit price</label>
+                      <div className="flex items-center gap-2">
+                        <Input id="tw-limit" name="limitPrice" inputMode="decimal" placeholder={quote ? formatPaiseBare(quote.ltpPaise) : ''} value={limitText} onChange={(e) => setLimitText(e.target.value)} className="h-9 w-32 text-right" aria-invalid={Boolean(limitError || state.errors?.limitPrice)} />
+                        <span className="text-[11px] text-muted">{marketable ? 'past the price — fills at once' : resting ? `rests until ${side === 'BUY' ? 'the price falls to' : 'the price rises to'} it` : ''}</span>
+                      </div>
+                      {state.errors?.limitPrice ? <p className="col-span-2 text-xs text-loss">{state.errors.limitPrice}</p> : null}
+                    </>
+                  ) : null}
                   <label htmlFor="tw-qty" className="text-xs text-muted">Qty</label>
                   <div className="flex items-center gap-2">
                     <Input id="tw-qty" name="quantity" inputMode="numeric" value={qtyText} onChange={(e) => setQtyText(e.target.value)} className="h-9 w-32 text-right" aria-invalid={Boolean(state.errors?.quantity)} />
@@ -294,6 +333,7 @@ export function TradeWindow(props: TradeWindowProps) {
                 {planErrors.plannedSl || state.errors?.plannedSl ? <p className="text-xs text-loss">{planErrors.plannedSl ?? state.errors?.plannedSl}</p> : null}
                 {planErrors.plannedTarget || state.errors?.plannedTarget ? <p className="text-xs text-loss">{planErrors.plannedTarget ?? state.errors?.plannedTarget}</p> : null}
                 {rr && rr.ratio !== null ? <Row label="Risk : Reward (from the fill)" value={`1 : ${rr.ratio.toFixed(2)}`} strong /> : null}
+                {side === 'BUY' && (sl || target) ? <p className="text-[11px] text-muted">Enforced: the position exits on the first bar that touches the stop (market, with slippage) or the target (at the target). Edit later from the position row — every change is recorded.</p> : null}
               </div>
 
               {/* Money */}
@@ -314,14 +354,16 @@ export function TradeWindow(props: TradeWindowProps) {
                           ?
                         </a>
                       </span>
-                      <span className="tnum text-xs">
-                        <span className={cx('text-buy', side === 'SELL' && 'font-semibold underline decoration-dotted underline-offset-2')} title="Where a market sell fills">{formatPaise(preview.book.bidPaise)}</span>
-                        <span className="text-muted"> / </span>
-                        <span className={cx('text-sell', side === 'BUY' && 'font-semibold underline decoration-dotted underline-offset-2')} title="Where a market buy fills">{formatPaise(preview.book.askPaise)}</span>
-                        <span className="text-muted"> · spread {formatPaise(preview.book.spreadPaise)}</span>
-                      </span>
+                      {book ? (
+                        <span className="tnum text-xs">
+                          <span className={cx('text-buy', side === 'SELL' && 'font-semibold underline decoration-dotted underline-offset-2')} title="Where a market sell fills">{formatPaise(book.bidPaise)}</span>
+                          <span className="text-muted"> / </span>
+                          <span className={cx('text-sell', side === 'BUY' && 'font-semibold underline decoration-dotted underline-offset-2')} title="Where a market buy fills">{formatPaise(book.askPaise)}</span>
+                          <span className="text-muted"> · spread {formatPaise(book.spreadPaise)}</span>
+                        </span>
+                      ) : null}
                     </div>
-                    <Row label={`Fill price (LTP ${side === 'BUY' ? '+' : '−'} ${rates.slippageBps} bps, on the tick)`} value={formatPaise(preview.fill.fillPaise)} />
+                    <Row label={isLimit ? 'Fill price (your limit, no slippage)' : `Fill price (LTP ${side === 'BUY' ? '+' : '−'} ${rates.slippageBps} bps, on the tick)`} value={formatPaise(preview.fill.fillPaise)} />
                     <Row label="Order value" value={formatPaise(preview.turnoverPaise)} />
                     <Row label="Slippage cost" value={formatPaise(preview.slippageCostPaise)} />
                     <button type="button" onClick={() => setChargesOpen((v) => !v)} className="flex items-baseline justify-between gap-3 text-left" aria-expanded={chargesOpen}>
@@ -438,9 +480,15 @@ export function TradeWindow(props: TradeWindowProps) {
                 <div className="flex flex-col">
                   <span className="text-[11px] text-muted">Available</span>
                   <span className="tnum text-sm font-medium">{formatPaise(cashPaise)}</span>
-                  {blocked ? <span className="text-[11px] text-muted">{blocked}</span> : queueing ? <span className="text-[11px] text-muted">Fills at the open, {formatIST(props.nextOpen, { seconds: false })}</span> : null}
+                  {blocked ? (
+                    <span className="text-[11px] text-muted">{blocked}</span>
+                  ) : queueing ? (
+                    <span className="text-[11px] text-muted">Fills at the open, {formatIST(props.nextOpen, { seconds: false })}</span>
+                  ) : resting ? (
+                    <span className="text-[11px] text-muted">Rests {acceptsOrders ? 'until 15:30 today' : `from the open, ${formatIST(props.nextOpen, { seconds: false })}`}</span>
+                  ) : null}
                 </div>
-                <Submit side={side} disabled={blocked !== null} label={queueing ? `QUEUE ${side}` : side} />
+                <Submit side={side} disabled={blocked !== null} label={queueing ? `QUEUE ${side}` : resting ? `${side} LIMIT` : side} />
               </div>
             </>
           )}

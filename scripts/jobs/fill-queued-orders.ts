@@ -16,6 +16,7 @@
 import { getActiveRates } from '@/lib/charges/profile';
 import { getMarketClock } from '@/lib/market';
 import { getQuotesFor } from '@/lib/market/quotes';
+import { appGetEvents } from '@/lib/trading/automation-deps';
 import { fillQueuedOrders } from '@/lib/trading/queue-order';
 import { runJob } from './_runner';
 
@@ -25,6 +26,7 @@ await runJob('fill-queued-orders', async ({ log }) => {
     marketClock,
     getQuotes: (targets) => getQuotesFor(targets, { marketOpen: true }),
     getRates: getActiveRates,
+    getEvents: appGetEvents,
     log,
   });
 

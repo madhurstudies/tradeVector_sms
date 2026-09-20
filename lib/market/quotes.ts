@@ -2,8 +2,9 @@
  * Quotes for instruments, through the `price_cache` table.
  *
  * Yahoo is an unofficial source with no SLA, and Neon compute is a budget
- * (COST §C.4): one fetch per instrument per minute while the market is open
- * is the ceiling, and while it is closed the last price is good for hours.
+ * (COST §C.4): one fetch per instrument per 5 s while the market is open is
+ * the ceiling — the floor of Settings → Live prices (`lib/market/refresh.ts`)
+ * — and while it is closed the last price is good for hours.
  * The cache is keyed by instrument id and stores the SOURCE timestamp, so a
  * cached price is exactly as honest about its age as a fresh one.
  *
@@ -27,7 +28,7 @@ export interface QuoteTarget {
   exchange: Exchange;
 }
 
-export const CACHE_TTL_OPEN_MS = 60 * 1000;
+export const CACHE_TTL_OPEN_MS = 5 * 1000;
 export const CACHE_TTL_CLOSED_MS = 6 * 60 * 60 * 1000;
 
 /** Pure. `marketOpen` covers pre-open through the square-off window. */

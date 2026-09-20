@@ -62,13 +62,13 @@ test('after the close, B on RELIANCE queues a market order for Wednesday 09:15',
   await dialog.getByRole('button', { name: 'Done' }).click();
 
   await page.goto('/orders');
-  await expect(page.getByRole('heading', { name: 'Queued for the open · 1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pending orders · 1' })).toBeVisible();
   const row = page.getByRole('row').filter({ hasText: 'RELIANCE' }).first();
   await expect(row).toContainText('QUEUED');
   await expect(row).toContainText('₹62,981.85');
   await expect(row).toContainText('16 Sep 2026, 09:15');
   await expect(row.getByRole('button', { name: /Cancel queued BUY 50 RELIANCE/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Fill now' })).toHaveCount(0); // market shut
+  await expect(page.getByRole('button', { name: 'Check now' })).toHaveCount(0); // market shut
   await expect(page.getByText('No orders yet')).toBeVisible(); // nothing written yet
 
   await page.goto('/funds');
@@ -86,19 +86,20 @@ test('a second queued buy the remaining cash cannot cover is rejected and record
   await page.keyboard.press('Escape');
 
   await page.goto('/orders');
-  await expect(page.getByRole('heading', { name: 'Queued for the open · 1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pending orders · 1' })).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: 'REJECTED' }).first()).toContainText('360');
 });
 
-test('at 09:40 the next day, Fill now fills it at the opening price, not the LTP', async ({ page, request }) => {
+test('at 09:40 the next day, opening a page fills it at the opening price, not the LTP', async ({ page, request }) => {
   await dev(request, { action: 'set-clock', time: '2026-09-16T09:40:00+05:30' });
   await dev(request, { action: 'set-price', symbol: 'RELIANCE', ltpPaise: 126_500 }); // LTP has drifted to ₹1,265
   await dev(request, { action: 'set-day-open', symbol: 'RELIANCE', dayOpenPaise: 126_000 }); // open ₹1,260.00
 
+  // <CheckOnLoad> runs the fill for this trader as the page opens during the
+  // session and refreshes it — the same routine the 09:35 job and "Check now" run.
   await page.goto('/orders');
-  await page.getByRole('button', { name: 'Fill now' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Queued for the open · 0' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pending orders · 0' })).toBeVisible();
   const request_ = page.getByRole('row').filter({ hasText: 'FILLED' }).first();
   await expect(request_).toContainText('order #');
   const order = page.getByRole('row').filter({ hasText: '₹1,260.65' }).first(); // 1,260.00 + 5 bps, up to the tick
@@ -130,9 +131,9 @@ test('a queued order can be cancelled before the open, and the cash it held is f
   await page.keyboard.press('Escape');
 
   await page.goto('/orders');
-  await expect(page.getByRole('heading', { name: 'Queued for the open · 1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pending orders · 1' })).toBeVisible();
   await page.getByRole('button', { name: /Cancel queued SELL 20 RELIANCE/ }).click();
-  await expect(page.getByRole('heading', { name: 'Queued for the open · 0' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pending orders · 0' })).toBeVisible();
   const row = page.getByRole('row').filter({ hasText: 'CANCELLED' }).first();
   await expect(row).toContainText('Cancelled by you before the open');
 });

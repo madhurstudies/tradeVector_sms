@@ -25,6 +25,8 @@
 
 import { and, asc, eq, lt } from 'drizzle-orm';
 
+import { refreshAnalytics } from '@/lib/analytics/cache';
+
 import type { ChargeRates, Exchange, Product, Side } from '@/lib/charges/types';
 import { db, type Db, type DbOrTx } from '@/lib/db';
 import { lockUserCash, readBalance } from '@/lib/db/queries/funds';
@@ -33,11 +35,14 @@ import { instruments, queuedOrders, type Instrument, type QueuedOrder } from '@/
 import { tradeability } from '@/lib/market/instrument-master';
 import { SESSION_BOUNDARIES, type MarketClock } from '@/lib/market/market-clock';
 import type { Quote } from '@/lib/market/provider';
-import { ZERO, add, formatPaise, fromDb, sub, type Paise } from '@/lib/money';
+import { ZERO, add, formatPaise, fromDb, max, min, sub, type Paise } from '@/lib/money';
 import { formatIST, istDateKey, istParts } from '@/lib/time/ist';
-import { checkPlan, type OrderInput } from './order-input';
-import { insertRejected, placeMarketOrder, type PlaceOrderRequest } from './place-order';
+import { fillPrice } from './fill';
+import { checkLimit, checkPlan, type OrderInput } from './order-input';
+import { syncCorporateActions, type IngestedAction } from './corporate-actions';
+import { insertRejected, placeMarketOrder, type PlaceOrderRequest, type PlaceOrderResult } from './place-order';
 import { buildOrderPreview, type OrderPreview } from './preview';
+import { isMarketable } from './triggers';
 
 export interface QueueOrderRequest {
   userId: string;
@@ -52,6 +57,8 @@ export interface QueueOrderRequest {
 
 export type QueueOrderResult =
   | { status: 'QUEUED'; queuedId: number; executeAt: Date; estimate: OrderPreview }
+  /** A limit that was already marketable during the session: filled at once, like a broker would. */
+  | { status: 'FILLED'; result: Extract<PlaceOrderResult, { status: 'FILLED' }> }
   | { status: 'REJECTED'; orderId: number | null; reason: string; field?: string };
 
 export async function queueOrder(req: QueueOrderRequest, conn: Db = db): Promise<QueueOrderResult> {
@@ -60,7 +67,10 @@ export async function queueOrder(req: QueueOrderRequest, conn: Db = db): Promise
   const exchange = instrument.exchange as Exchange;
   const product: Product = input.product;
 
-  if (marketClock.acceptsOrders(now)) return reject('The market is open — place the order instead of queueing it');
+  const limit = input.orderType === 'LIMIT';
+  if (!limit && marketClock.acceptsOrders(now)) return reject('The market is open — place the order instead of queueing it');
+  const limitError = checkLimit(input.orderType, input.limitPrice);
+  if (limitError) return reject(limitError, 'limitPrice');
   if (!instrument.isActive) return reject('That scrip is no longer listed');
   const t = tradeability(exchange, instrument.series ?? '');
   if (!t.cnc) return reject(t.reason ?? 'Not tradeable');
@@ -68,11 +78,26 @@ export async function queueOrder(req: QueueOrderRequest, conn: Db = db): Promise
   if (!Number.isInteger(quote.ltpPaise) || quote.ltpPaise <= 0) {
     return reject(`No last price for ${instrument.symbol}; cannot estimate the order`);
   }
-  const planErrors = checkPlan(input.side, quote.ltpPaise, input.plannedSl, input.plannedTarget);
+  // The plan is checked against the price the order would fill at: the limit, or the last price.
+  const referencePaise = limit ? input.limitPrice! : quote.ltpPaise;
+  const planErrors = checkPlan(input.side, referencePaise, input.plannedSl, input.plannedTarget);
   const firstPlanError = Object.entries(planErrors)[0];
   if (firstPlanError) return reject(firstPlanError[1], firstPlanError[0]);
 
-  const executeAt = marketClock.nextOpen(now);
+  // A limit already past the price during the session fills now, at the better of the limit and the market fill.
+  if (limit && marketClock.acceptsOrders(now) && isMarketable(input.side, input.limitPrice!, quote.ltpPaise)) {
+    const market = fillPrice(quote.ltpPaise, input.side, rates.slippageBps).fillPaise;
+    const at = input.side === 'BUY' ? min(input.limitPrice!, market) : max(input.limitPrice!, market);
+    const result = await placeMarketOrder(
+      { ...req, quote: { ...quote, ltpPaise: at }, execution: { kind: 'LIMIT', barStart: quote.quoteTime, exact: true, pricePaise: input.limitPrice!, live: true } },
+      { conn },
+    );
+    if (result.status === 'FILLED') return { status: 'FILLED', result };
+    return result;
+  }
+
+  // A limit placed during the session rests in this session; anything else waits for the next open.
+  const executeAt = limit && marketClock.acceptsOrders(now) ? now : marketClock.nextOpen(now);
 
   return conn.transaction(async (tx) => {
     await lockUserCash(tx, req.userId);
@@ -82,8 +107,8 @@ export async function queueOrder(req: QueueOrderRequest, conn: Db = db): Promise
       product,
       exchange,
       quantity: input.quantity,
-      ltpPaise: quote.ltpPaise,
-      rates,
+      ltpPaise: referencePaise,
+      rates: limit ? { ...rates, slippageBps: 0 } : rates, // a limit fills at its price, no slippage
       cashPaise: cash,
       dpAlreadyChargedToday: false,
     });
@@ -123,6 +148,8 @@ export async function queueOrder(req: QueueOrderRequest, conn: Db = db): Promise
         instrumentId: instrument.id,
         side: input.side,
         product,
+        orderType: input.orderType,
+        limitPricePaise: input.limitPrice,
         quantity: input.quantity,
         stoplossPaise: input.plannedSl,
         targetPaise: input.plannedTarget,
@@ -234,6 +261,8 @@ export interface FillQueuedDeps {
   getRates: (userId: string) => Promise<ChargeRates>;
   /** Restrict to one trader — the in-app "fill now" button. The job fills everyone. */
   userId?: string;
+  /** Splits and dividends for a scrip, from the provider — applied before anything fills at the open. */
+  getEvents?: (instrument: Instrument) => Promise<IngestedAction[]>;
   conn?: Db;
   log?: (message: string) => void;
 }
@@ -263,6 +292,8 @@ export async function fillQueuedOrders(deps: FillQueuedDeps): Promise<FillQueued
   }
   const today = marketClock.tradingDayIST();
   const todayStart = marketClock.nextOpen(new Date(now.getTime() - SESSION_BOUNDARIES.normalStart * 60_000 - 1)); // 09:15 today
+  // An ex-date split on file is applied first, or a queued SELL would close pre-split shares at the post-split open.
+  await syncCorporateActions(conn, now, deps.getEvents, log);
 
   // Requests from a session that has passed without a fill: expire, never carry over.
   const expired = await conn
@@ -283,13 +314,16 @@ export async function fillQueuedOrders(deps: FillQueuedDeps): Promise<FillQueued
     .innerJoin(instruments, eq(instruments.id, queuedOrders.instrumentId))
     .where(and(eq(queuedOrders.status, 'QUEUED'), ...(deps.userId ? [eq(queuedOrders.userId, deps.userId)] : [])))
     .orderBy(asc(queuedOrders.id));
-  const due = rows.filter((r) => istDateKey(r.queued.executeAt) === today);
-  summary.future = rows.length - due.length;
+  // Resting LIMIT orders are decided on bars by `automation.ts`; this pass fills the market orders at the open.
+  const market = rows.filter((r) => r.queued.orderType === 'MARKET');
+  const due = market.filter((r) => istDateKey(r.queued.executeAt) === today);
+  summary.future = market.length - due.length;
   if (due.length === 0) return summary;
 
   const targets = [...new Map(due.map((r) => [r.instrument.id, { id: r.instrument.id, symbol: r.instrument.symbol, exchange: r.instrument.exchange as Exchange }])).values()];
   const quotes = await deps.getQuotes(targets);
   const ratesByUser = new Map<string, ChargeRates>();
+  const closedFor = new Set<string>();
 
   for (const { queued, instrument } of due) {
     const quote = quotes.get(instrument.id);
@@ -308,6 +342,8 @@ export async function fillQueuedOrders(deps: FillQueuedDeps): Promise<FillQueued
       instrumentId: instrument.id,
       side: queued.side as Side,
       product: queued.product as Product,
+      orderType: queued.orderType as OrderInput['orderType'],
+      limitPrice: queued.limitPricePaise === null ? null : fromDb(queued.limitPricePaise),
       quantity: queued.quantity,
       thesis: queued.thesis,
       setupTag: queued.setupTag as OrderInput['setupTag'],
@@ -334,6 +370,7 @@ export async function fillQueuedOrders(deps: FillQueuedDeps): Promise<FillQueued
       );
       if (result.status === 'FILLED') {
         summary.filled += 1;
+        if (result.positionStatus === 'CLOSED') closedFor.add(queued.userId);
         log(`#${queued.id} ${queued.side} ${queued.quantity} ${instrument.symbol}: filled @ ${formatPaise(result.preview.fill.fillPaise)} (open ${formatPaise(openPaise)})`);
       } else {
         summary.rejected += 1;
@@ -350,6 +387,14 @@ export async function fillQueuedOrders(deps: FillQueuedDeps): Promise<FillQueued
       // A cancel that raced the fill, or a database error: the request keeps its state; the next run sees it.
       log(`#${queued.id} ${instrument.symbol}: ${error instanceof Error ? error.message : String(error)}`);
       summary.waiting += 1;
+    }
+  }
+  // A queued SELL that closed a position changed the analytics, like any other close.
+  for (const userId of closedFor) {
+    try {
+      await refreshAnalytics(userId, now, conn);
+    } catch (error) {
+      log(`analytics refresh for ${userId}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   return summary;

@@ -2,7 +2,7 @@
 
 import type { Side } from '@/lib/charges/types';
 import { cx } from '@/components/ui/primitives';
-import { useOpenTradeWindow, type TradeWindowRequest } from './trade-window-host';
+import { useOpenTradeWindow, useSyncTradeWindow, type TradeWindowRequest } from './trade-window-host';
 
 type Props = Omit<TradeWindowRequest, 'initialSide'> & {
   /** `row`: Kite's B / S pair. `close`: one button that opens a SELL for the position's quantity. */
@@ -12,6 +12,7 @@ type Props = Omit<TradeWindowRequest, 'initialSide'> & {
 /** Kite's B / S buttons on a watchlist row, or the Close button on a position row. The window itself is hosted by the layout. */
 export function TradeLauncher({ variant = 'row', ...props }: Props) {
   const open = useOpenTradeWindow();
+  useSyncTradeWindow({ ...props, initialSide: 'BUY' });
   const disabled = !props.instrument.cnc;
   const launch = (side: Side) => open({ ...props, initialSide: side });
 

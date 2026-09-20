@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { placeOrderAction } from '@/app/(app)/trade/actions';
+import { AutoRefresh } from '@/components/auto-refresh';
 import { ChartPanel } from '@/components/chart/chart-panel';
 import { TradeLauncher } from '@/components/trade/trade-launcher';
 import { Badge, Card, EmptyState, Input, cx } from '@/components/ui/primitives';
@@ -45,6 +46,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
 
   return (
     <div className="flex flex-col gap-4">
+      <AutoRefresh live={Boolean(props?.live)} />
       <Card title="Pick a scrip">
         <div className="flex flex-col gap-3">
           <form method="get" action="/chart" className="flex gap-2">

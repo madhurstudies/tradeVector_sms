@@ -1,0 +1,30 @@
+name: Stops, limits, square-off
+
+# Decides the resting things on the day's bars: stop losses and targets on
+# open positions, resting limit orders, the 15:20 square-off of intraday
+# positions (with the broker's penalty), and corporate actions for held
+# scrips. Two in-session runs keep the pages current; 15:40 settles the day;
+# 16:10 retries a late feed. No-op on holidays. See docs/deployment.md §3.
+
+on:
+  schedule:
+    - cron: '5 6 * * 1-5' # 11:35 IST
+    - cron: '5 8 * * 1-5' # 13:35 IST
+    - cron: '10 10 * * 1-5' # 15:40 IST
+    - cron: '40 10 * * 1-5' # 16:10 IST
+  workflow_dispatch:
+
+jobs:
+  automation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run job:automation
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

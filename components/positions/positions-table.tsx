@@ -1,9 +1,13 @@
+import Link from "next/link";
+
 import { ChartLink } from "@/components/chart/chart-link";
+import { PlanEditor } from "@/components/positions/plan-editor";
 import { TradeLauncher } from "@/components/trade/trade-launcher";
 import { Badge, cx } from "@/components/ui/primitives";
 import type { FormState } from "@/lib/auth/form-state";
 import type { Exchange, Product } from "@/lib/charges/types";
 import { sessionLabel } from "@/lib/market";
+import { isDelayed } from "@/lib/market/provider";
 import {
   formatPaise,
   formatSignedPaise,
@@ -29,10 +33,13 @@ export function PositionsTable({
   view,
   product,
   action,
+  planAction,
 }: {
   view: OpenPositionsView;
   product: Product;
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
+  /** `updatePlanAction`: edit the stop / target the automation enforces. */
+  planAction: (prev: FormState, formData: FormData) => Promise<FormState>;
 }) {
   const { rows, totals, rates, cashPaise, marketClock, now } = view;
   const acceptsOrders = marketClock.acceptsOrders(now);
@@ -71,6 +78,7 @@ export function PositionsTable({
               tradeable,
               dpAlreadyChargedToday,
               staleIntraday,
+              gapSuspectBps,
             }) => {
               const avg = fromDb(position.avgEntryPaise);
               return (
@@ -97,6 +105,16 @@ export function PositionsTable({
                       {staleIntraday ? (
                         <Badge tone="warn">not squared off</Badge>
                       ) : null}
+                      {gapSuspectBps !== null ? (
+                        <Link
+                          href="/settings/corporate-actions"
+                          title="Opened more than 25% away from yesterday's close with no corporate action on file — a split or bonus makes a position look like a loss overnight (Charter §6). Record it under Settings → Corporate actions."
+                        >
+                          <Badge tone="warn">
+                            gap {pct(gapSuspectBps / 100)} — split?
+                          </Badge>
+                        </Link>
+                      ) : null}
                     </div>
                     <p className="truncate text-[11px] text-muted">
                       {instrument.companyName}
@@ -109,7 +127,23 @@ export function PositionsTable({
                       {position.plannedTargetPaise !== null
                         ? ` · target ${formatPaise(fromDb(position.plannedTargetPaise))}${mark?.plan.targetDistancePct !== null && mark?.plan.targetDistancePct !== undefined ? ` (${pct(mark.plan.targetDistancePct)})` : ""}`
                         : ""}
+                      {position.slWidened ? " · stop widened" : ""}
                     </p>
+                    <PlanEditor
+                      positionId={position.id}
+                      instrumentId={instrument.id}
+                      plannedSl={
+                        position.plannedSlPaise === null
+                          ? null
+                          : fromDb(position.plannedSlPaise)
+                      }
+                      plannedTarget={
+                        position.plannedTargetPaise === null
+                          ? null
+                          : fromDb(position.plannedTargetPaise)
+                      }
+                      action={planAction}
+                    />
                   </td>
                   <td className="tnum px-3 py-2.5 text-right">
                     {position.quantity}
@@ -125,7 +159,7 @@ export function PositionsTable({
                           className="text-[10px] text-muted"
                           title={`Source time ${formatISTTime(quote.quoteTime)} IST · ${quote.source}`}
                         >
-                          <Badge tone="warn">DELAYED</Badge>{" "}
+                          {isDelayed(quote, now) ? <><Badge tone="warn">DELAYED</Badge>{" "}</> : null}
                           {formatISTTime(quote.quoteTime, { seconds: false })}
                         </div>
                       </>

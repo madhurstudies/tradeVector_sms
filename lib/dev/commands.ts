@@ -16,6 +16,8 @@ import { getDevState, setDevState, clearDevState, type DevState } from '@/lib/de
 import { TICK_PAISE } from '@/lib/charges/defaults';
 import { getMarketClock } from '@/lib/market';
 import { getQuotesFor } from '@/lib/market/quotes';
+import { appGetEvents, runAppAutomation } from '@/lib/trading/automation-deps';
+import type { AutomationSummary } from '@/lib/trading/automation';
 import { fillQueuedOrders, type FillQueuedSummary } from '@/lib/trading/queue-order';
 import { add, bpsOf, max, paise, roundToUnit, rupeesToPaise, type Paise } from '@/lib/money';
 import { clock } from '@/lib/time';
@@ -124,6 +126,7 @@ export async function fillQueued(): Promise<FillQueuedSummary> {
     marketClock,
     getQuotes: (targets) => getQuotesFor(targets, { marketOpen: true }),
     getRates: getActiveRates,
+    getEvents: appGetEvents,
     log: (m) => console.log(`[dev fill-queued] ${m}`),
   });
 }
@@ -166,4 +169,10 @@ export async function resetDatabase(): Promise<SeedReport> {
 export function clearAll(): DevState {
   assertDevTools();
   return clearDevState();
+}
+
+/** Run stops / targets / limits / square-off / corporate actions now, for everyone, on the dev clock and fixture bars. */
+export async function automate(): Promise<AutomationSummary> {
+  assertDevTools();
+  return runAppAutomation({ log: (m) => console.log(`[dev automation] ${m}`) });
 }

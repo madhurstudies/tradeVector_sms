@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Badge, cx } from '@/components/ui/primitives';
 import { useHydrated, useLocalPref } from '@/components/ui/use-local-pref';
 import type { ChartPayload } from '@/lib/chart/payload';
+import { DELAYED_AFTER_SEC } from '@/lib/market/provider';
+import { REFRESH_KEY, refreshMs } from '@/lib/market/refresh';
 import { DEFAULT_TIMEFRAME, TIMEFRAMES, type TimeframeId } from '@/lib/market/timeframes';
 import { PriceChart, type ChartStyle } from './price-chart';
 
@@ -13,8 +15,8 @@ import { PriceChart, type ChartStyle } from './price-chart';
  * The chart with its controls: timeframe, style, the delayed quote, your
  * B / S buttons (rendered by the server page and passed in, so the trade
  * window gets the same props it gets on the watchlist), and the source line.
- * Fetches `/api/candles` itself and refreshes once a minute while the market
- * is live and the tab is visible — never when either is not (CLAUDE.md:
+ * Fetches `/api/candles` itself and refreshes every Settings → Live prices
+ * seconds while the market is live and the tab is visible — never when either is not (CLAUDE.md:
  * no polling when the market is closed or the tab is hidden).
  */
 
@@ -35,7 +37,6 @@ export interface ChartPanelProps {
 
 const STYLE_KEY = 'tv.chartStyle';
 const TF_KEY = 'tv.chartTimeframe';
-const REFRESH_MS = 60_000;
 
 const STYLES: { id: ChartStyle; label: string; title: string }[] = [
   { id: 'candles', label: 'Candles', title: 'Candlesticks: open, high, low, close' },
@@ -64,6 +65,8 @@ export function ChartPanel({ instrumentId, symbol, exchange, companyName, live, 
   // Per-viewer preferences, hydration-safe: the server sees the defaults, the client its stored choice.
   const [tfPref, setTfPref] = useLocalPref(TF_KEY, initialTimeframe ?? DEFAULT_TIMEFRAME);
   const [stylePref, setStylePref] = useLocalPref(STYLE_KEY, 'candles');
+  const [refreshPref] = useLocalPref(REFRESH_KEY, '');
+  const everyMs = refreshMs(refreshPref);
   const timeframe: TimeframeId = initialTimeframe ?? (TIMEFRAMES.some((t) => t.id === tfPref) ? (tfPref as TimeframeId) : DEFAULT_TIMEFRAME);
   const style: ChartStyle = STYLES.some((s) => s.id === stylePref) ? (stylePref as ChartStyle) : 'candles';
   const [payload, setPayload] = useState<ChartPayload | null>(null);
@@ -92,7 +95,7 @@ export function ChartPanel({ instrumentId, symbol, exchange, companyName, live, 
 
   // Refresh while live and visible.
   useEffect(() => {
-    if (!hydrated || !live) return;
+    if (!hydrated || !live || everyMs === 0) return;
     let controller: AbortController | null = null;
     const tick = () => {
       if (document.visibilityState !== 'visible') return;
@@ -103,19 +106,21 @@ export function ChartPanel({ instrumentId, symbol, exchange, companyName, live, 
         if (!signal.aborted) apply(r);
       });
     };
-    const id = window.setInterval(tick, REFRESH_MS);
+    const id = window.setInterval(tick, everyMs);
     document.addEventListener('visibilitychange', tick);
     return () => {
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', tick);
       controller?.abort();
     };
-  }, [hydrated, live, instrumentId, timeframe, apply]);
+  }, [hydrated, live, everyMs, instrumentId, timeframe, apply]);
 
   const pick = (tf: TimeframeId) => setTfPref(tf);
   const pickStyle = (s: ChartStyle) => setStylePref(s);
 
   const quote = payload?.quote ?? null;
+  // Age against the payload's own clock, so the client never needs the wall clock.
+  const delayed = quote && payload ? (Date.parse(payload.generatedAt) - Date.parse(quote.time)) / 1000 > DELAYED_AFTER_SEC : false;
   const change = quote && quote.prevClose ? quote.ltp - quote.prevClose : null;
   const changePct = quote && quote.prevClose && change !== null ? (change / quote.prevClose) * 100 : null;
   const fmt = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -144,7 +149,7 @@ export function ChartPanel({ instrumentId, symbol, exchange, companyName, live, 
         <div className="ml-auto flex items-center gap-2">
           {quote ? (
             <span className="flex items-center gap-1 text-[10px] text-muted">
-              <Badge tone="warn">DELAYED</Badge>
+              {delayed ? <Badge tone="warn">DELAYED</Badge> : null}
               <span className="tnum">{fmtTime.format(new Date(quote.time))} IST</span>
             </span>
           ) : null}

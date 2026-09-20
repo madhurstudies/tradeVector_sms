@@ -10,10 +10,10 @@ import { listOpenPositionsForInstrument } from '@/lib/db/queries/positions';
 import { listTradesForChart } from '@/lib/db/queries/trades';
 import type { Instrument } from '@/lib/db/schema';
 import type { Exchange } from '@/lib/charges/types';
+import { getCandlesCached } from '@/lib/market/candles';
 import type { Quote, QuoteProvider } from '@/lib/market/provider';
 import type { Timeframe } from '@/lib/market/timeframes';
 import { fromDb } from '@/lib/money';
-import { cacheKey, readCandleCache, writeCandleCache } from './candle-cache';
 import { markersFor } from './markers';
 import { toChartBars, toChartQuote, toPositionLine, type ChartPayload } from './payload';
 
@@ -26,19 +26,9 @@ export interface BuildChartDeps {
   live: boolean;
 }
 
-async function candlesFor(instrument: Instrument, timeframe: Timeframe, deps: BuildChartDeps) {
-  const exchange = instrument.exchange as Exchange;
-  const key = cacheKey(instrument.symbol, exchange, timeframe.id);
-  const cached = readCandleCache(key, deps.now, deps.live);
-  if (cached) return cached;
-  const fresh = await deps.provider.getCandles(instrument.symbol, exchange, timeframe);
-  writeCandleCache(key, fresh, deps.now);
-  return fresh;
-}
-
 export async function buildChartPayload(userId: string, instrument: Instrument, timeframe: Timeframe, deps: BuildChartDeps): Promise<ChartPayload> {
   const [candles, quote, trades, positions] = await Promise.all([
-    candlesFor(instrument, timeframe, deps),
+    getCandlesCached(instrument.symbol, instrument.exchange as Exchange, timeframe, { provider: deps.provider, now: deps.now, live: deps.live }),
     deps.getQuote(instrument),
     listTradesForChart(userId, instrument.id),
     listOpenPositionsForInstrument(userId, instrument.id),

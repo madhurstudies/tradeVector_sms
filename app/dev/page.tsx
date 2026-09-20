@@ -19,6 +19,7 @@ import { formatIST } from '@/lib/time';
 import { TIME_PRESETS } from '@/lib/time/presets';
 
 import {
+  automateAction,
   advanceClockAction,
   applyScenarioAction,
   clearStateAction,
@@ -116,6 +117,12 @@ export default async function DevPage({ searchParams }: { searchParams: Promise<
               <SmallButton name="minutes" value="15">+15m</SmallButton>
               <SmallButton name="minutes" value="60">+1h</SmallButton>
               <SmallButton name="minutes" value="next-day">next trading day</SmallButton>
+            </form>
+            <form action={automateAction} className="flex flex-wrap items-center gap-1">
+              <span className="text-[11px] text-muted">jobs</span>
+              <SmallButton title="Run what the 11:35 / 15:40 job runs, at this clock, on the fixture bars: stops, targets, resting limits, the 15:20 square-off, corporate actions — for every user">
+                run automation now
+              </SmallButton>
             </form>
           </div>
 

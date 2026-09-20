@@ -67,6 +67,8 @@ describe.skipIf(!HAS_TEST_DB)('placeMarketOrder', () => {
     plannedTarget: null,
     mistakes: [] as never[],
     lesson: null,
+    orderType: 'MARKET' as const,
+    limitPrice: null,
   });
 
   async function place(userId: string, symbol: string, ltp: number, input: Record<string, unknown>, at?: Date, deps?: Record<string, unknown>) {

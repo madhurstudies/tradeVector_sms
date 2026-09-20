@@ -419,7 +419,8 @@ The workflows in `.github/workflows/`:
 |---|---|---|
 | `ci.yml` | every push + PR | `npm run verify`, `npm run audit`, production build |
 | `keepalive.yml` | 09:05 IST, Mon–Fri | wake the Neon compute before you trade (§4) |
-| `fill-queued-orders.yml` | 09:35 and 10:35 IST, Mon–Fri | fill the orders queued outside market hours at the session's opening price, once the delayed feed shows it (`lib/trading/queue-order.ts`). Idempotent; no-op on holidays and when nothing is queued. Missed it? `gh workflow run fill-queued-orders.yml`, or "Fill now" on the Orders page during the session |
+| `fill-queued-orders.yml` | 09:35 and 10:35 IST, Mon–Fri | fill the market orders queued outside market hours at the session's opening price, once the delayed feed shows it (`lib/trading/queue-order.ts`). Idempotent; no-op on holidays and when nothing is queued. Missed it? `gh workflow run fill-queued-orders.yml`, or open any page during the session (`<CheckOnLoad>` runs it for you; "Check now" on Orders runs it by hand) |
+| `automation.yml` | 11:35, 13:35, 15:40, 16:10 IST, Mon–Fri | the resting things, decided on the day's bars (`lib/trading/automation.ts`): corporate actions for held scrips (recorded from the feed, applied on the ex-date), resting limit orders, stops and targets on open positions, and — after 15:30 — the 15:20 square-off of MIS positions with the ₹50 + GST penalty. The two in-session runs keep the pages current for anyone not looking; 15:40 settles the day; 16:10 retries a late feed. A fill is dated by its **bar**, never by when the job ran. Idempotent; no-op on holidays. Missed it? `gh workflow run automation.yml`; during the session every page load runs it for the trader looking |
 | `housekeeping.yml` | 08:00 IST Sunday | sync `market_holidays` from `lib/market/holidays-2026.ts`, storage report, prune stale quotes (§5) |
 | `sync-instruments.yml` | 07:30 IST Sunday | NSE + BSE equity lists → `instruments` (upsert; delistings marked inactive, never deleted) |
 | `rates-watch.yml` | 09:00 IST Monday | read Zerodha's public charges page, calculator script and the holiday calendar; **fail** (you get an email) if any figure differs from our defaults. Changes nothing — see `docs/legal.md` |
@@ -434,6 +435,8 @@ Test them without waiting for the schedule:
 
 ```bash
 gh workflow run keepalive.yml
+gh workflow run fill-queued-orders.yml
+gh workflow run automation.yml
 gh workflow run housekeeping.yml
 gh workflow run rates-watch.yml
 gh workflow run sync-instruments.yml
@@ -448,10 +451,23 @@ gh run watch
    discovering it months later.
 2. **`schedule` is best-effort.** Delays of 10–30 minutes are normal under peak
    load. Fine for a warm-up. Fatal for anything that must act at a specific
-   market time — which is why, when you build auto-square-off in month 2, it
-   must square off **at the price of the 15:20 candle looked up from history**,
-   never at whatever price exists when the job happens to run. Decouple *when
-   the job runs* from *what price it uses*.
+   market time — which is why the auto square-off squares off **at the price
+   of the 15:20 candle looked up from history**, never at whatever price
+   exists when the job happens to run (`lib/trading/triggers.ts`). Decouple
+   *when the job runs* from *what price it uses*.
+
+   **Measured on this repo, 14–17 Sep 2026:** the 09:05 IST keepalive cron
+   fired at 14:41, 14:24 and 14:17 IST — five hours late, three days running
+   — and the 09:35 fill cron had not fired by 09:42 on the 17th (two queued
+   orders sat unfilled until "Fill now"). So the schedule is a backstop, not
+   the mechanism: what actually fills your queued orders and enforces your
+   stops during the session is `<CheckOnLoad>` in the app layout — every page
+   you open runs the same routines for your account (throttled to once per
+   45 s). If you need minute-precise runs without opening the app, trigger
+   the workflow by `workflow_dispatch` from an external scheduler
+   (`POST /repos/{owner}/{repo}/actions/workflows/automation.yml/dispatches`
+   from cron-job.org with a fine-grained token, `actions: write`); dispatched
+   runs start within seconds. The job stays in Actions either way.
 
 ---
 
@@ -541,10 +557,20 @@ about to query.
 
 You have roughly 4× headroom. The thing that would actually blow this budget is
 a polling loop left running overnight — a `setInterval` fetching quotes, or a
-TanStack Query `refetchInterval` on a tab you forgot to close. When you wire up
-LTP polling in week 2, **stop polling when the market is closed and when the tab
-is hidden.** `MarketClock.isOpen()` and the Page Visibility API already give you
-both conditions.
+TanStack Query `refetchInterval` on a tab you forgot to close. The live-price
+ticks (`components/auto-refresh.tsx`, Settings → Live prices) **stop when the
+market is closed and when the tab is hidden** — `MarketClock.isLive()` on the
+server and the Page Visibility API in the browser — so the "active trading"
+line above already contains them: a tab left open during the session keeps the
+compute awake, which it would be anyway.
+
+The budget the ticks do touch is Vercel's: one function invocation per tick
+(the RSC re-render) plus one every 45 s for the bookkeeping check. At the 5 s
+floor that is ~4,500 + 500 a day, ~110k a month for one tab open every session
+— a tenth of the Hobby plan's 1M. At the 15 s default, a third of that. Yahoo
+sees at most one call per scrip on screen per 5 s (`CACHE_TTL_OPEN_MS`), shared
+by every tab and user through `price_cache`; a 429 leaves the stale row in
+place and the badge turns DELAYED as its age passes 2 minutes.
 
 ---
 

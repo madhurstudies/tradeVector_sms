@@ -23,6 +23,8 @@ const SIMULATED_DELAY_MS = 15 * 60 * 1000;
 
 export class DevQuoteProvider implements QuoteProvider {
   readonly name = 'fixture';
+  /** Synthetic bars are a pure function of the fixture price, which /dev can change under a frozen clock. */
+  readonly uncachedCandles = true;
 
   async getQuote(symbol: string): Promise<Quote | null> {
     const key = symbol.toUpperCase();

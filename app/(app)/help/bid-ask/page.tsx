@@ -133,7 +133,7 @@ export default async function Page() {
       <Card title="5 · What TradeVector does about it">
         <div className="flex flex-col gap-2 text-sm leading-relaxed">
           <p>
-            The price feed here is about fifteen minutes behind and carries no order book — only the last traded price. So the trade window cannot show you the real bids and asks. What it does instead is honest about being a model: it builds a two-sided quote from your slippage setting (5 basis points, or 0.05%, on each side by default).
+            The price feed here carries no order book — only the last traded price, with its time. So the trade window cannot show you the real bids and asks. What it does instead is honest about being a model: it builds a two-sided quote from your slippage setting (5 basis points, or 0.05%, on each side by default).
           </p>
           <ul className="list-disc space-y-1 pl-5">
             <li>

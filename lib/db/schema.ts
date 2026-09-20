@@ -118,11 +118,16 @@ export const corporateActions = pgTable(
     ratioTo: integer('ratio_to'),
     amountPaise: paiseCol('amount_paise'), // dividends
     notes: text('notes'),
+    /** 'yahoo' (ingested from the chart endpoint's events) or 'manual' (Settings → Corporate actions). */
+    source: text('source').notNull().default('manual'),
     isSeedData: boolean('is_seed_data').notNull().default(false),
     appliedAt: timestamp('applied_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index('corporate_actions_instrument_idx').on(t.instrumentId, t.exDate)],
+  (t) => [
+    index('corporate_actions_instrument_idx').on(t.instrumentId, t.exDate),
+    uniqueIndex('corporate_actions_unique_idx').on(t.instrumentId, t.actionType, t.exDate),
+  ],
 );
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -219,6 +224,8 @@ export const chargeBreakdowns = pgTable('charge_breakdowns', {
   gstPaise: paiseCol('gst_paise').notNull().default(0),
   dpChargePaise: paiseCol('dp_charge_paise').notNull().default(0),
   slippageCostPaise: paiseCol('slippage_cost_paise').notNull().default(0),
+  /** Charter §4.4: ₹50 + GST when the broker's auto square-off closed the position. Inside `totalPaise`. */
+  squareoffPenaltyPaise: paiseCol('squareoff_penalty_paise').notNull().default(0),
   totalPaise: paiseCol('total_paise').notNull(),
   profileVersion: integer('profile_version').notNull(),
   computedAt: timestamp('computed_at', { withTimezone: true }).notNull().defaultNow(),
@@ -281,6 +288,9 @@ export const queuedOrders = pgTable(
       .references(() => instruments.id),
     side: text('side').notNull(), // BUY | SELL
     product: text('product').notNull(), // CNC | MIS
+    /** MARKET waits for the open; LIMIT rests until the price reaches `limitPricePaise` or the session ends. */
+    orderType: text('order_type').notNull().default('MARKET'),
+    limitPricePaise: paiseCol('limit_price_paise'),
     quantity: integer('quantity').notNull(),
     stoplossPaise: paiseCol('stoploss_paise'),
     targetPaise: paiseCol('target_paise'),
@@ -387,6 +397,10 @@ export const positions = pgTable(
     riskPerSharePaise: paiseCol('risk_per_share_paise'), // |entry - planned_sl|
     rMultiple: numeric('r_multiple'), // computed on close
     exitReason: text('exit_reason'), // SL_HIT|TP_HIT|MANUAL|AUTO_SQUAREOFF
+    /** How far the stop / target evaluation has walked the bars. Null = not yet evaluated since entry. */
+    stopsCheckedAt: timestamp('stops_checked_at', { withTimezone: true }),
+    /** Charter §15.3 stop-loss adherence: set when the stop is ever widened after entry. */
+    slWidened: boolean('sl_widened').notNull().default(false),
     openedAt: timestamp('opened_at', { withTimezone: true }).notNull(),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     holdingPeriodSec: bigint('holding_period_sec', { mode: 'number' }),
@@ -576,6 +590,8 @@ export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Instrument = typeof instruments.$inferSelect;
 export type QueuedOrder = typeof queuedOrders.$inferSelect;
+export type CorporateAction = typeof corporateActions.$inferSelect;
+export type OrderModification = typeof orderModifications.$inferSelect;
 export type LedgerEntry = typeof ledgerEntries.$inferSelect;
 export type ChargeProfile = typeof chargeProfiles.$inferSelect;
 export type Position = typeof positions.$inferSelect;

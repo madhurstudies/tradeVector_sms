@@ -22,7 +22,7 @@ const filled: OrderRow = {
     quoteTime: new Date(AT.getTime() - 900_000), turnoverPaise: 6_290_750, executedAt: AT, fillMethod: 'live_ltp', isVoided: false, voidReason: null, isSeedData: false,
   },
   charges: {
-    tradeId: 9, brokeragePaise: 0, sttPaise: 6300, exchangeTxnPaise: 193, sebiFeePaise: 6, stampDutyPaise: 900, gstPaise: 36, dpChargePaise: 0, slippageCostPaise: 3250,
+    tradeId: 9, brokeragePaise: 0, sttPaise: 6300, exchangeTxnPaise: 193, sebiFeePaise: 6, stampDutyPaise: 900, gstPaise: 36, dpChargePaise: 0, slippageCostPaise: 3250, squareoffPenaltyPaise: 0,
     totalPaise: 7435, profileVersion: 1, computedAt: AT,
   },
   journal: {
@@ -49,7 +49,7 @@ describe('trades.csv', () => {
     expect(rest).toEqual([]); // the rejected attempt is not a trade
     expect(row).toBe(
       '9,7,4,2026-09-16 12:30:00,2026-09-16,RELIANCE,NSE,INE002A01018,"Reliance Industries, Ltd",BUY,CNC,MARKET,50,' +
-        '1257.50,2026-09-16 12:15:00,1258.15,62907.50,32.50,0.00,63.00,1.93,0.06,9.00,0.36,0.00,74.35,-62981.85,1,live_ltp',
+        '1257.50,2026-09-16 12:15:00,1258.15,62907.50,32.50,0.00,63.00,1.93,0.06,9.00,0.36,0.00,0.00,74.35,-62981.85,1,live_ltp',
     );
   });
 
@@ -65,7 +65,7 @@ describe('positions.csv', () => {
     const open: Position = {
       id: 4, userId: 'u', instrumentId: 33, product: 'CNC', status: 'OPEN', quantity: 50, avgEntryPaise: 125_815, avgExitPaise: null, realisedPnlPaise: null,
       totalChargesPaise: 7435, netPnlPaise: null, plannedSlPaise: 123_000, plannedTargetPaise: 131_000, riskPerSharePaise: 2815, rMultiple: null, exitReason: null,
-      openedAt: AT, closedAt: null, holdingPeriodSec: null, tradeStyle: null, isSeedData: false,
+      openedAt: AT, closedAt: null, holdingPeriodSec: null, tradeStyle: null, isSeedData: false, stopsCheckedAt: null, slWidened: false,
     };
     const closed: Position = { ...open, id: 5, status: 'CLOSED', quantity: 0, avgExitPaise: 129_935, realisedPnlPaise: 206_000, netPnlPaise: 190_289, rMultiple: '0.9018', exitReason: 'MANUAL', closedAt: AT, holdingPeriodSec: 0, tradeStyle: 'INTRADAY' };
     const [header, a, b] = lines(positionsCsv([{ position: open, instrument }, { position: closed, instrument }]));

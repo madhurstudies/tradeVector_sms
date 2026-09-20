@@ -9,7 +9,7 @@
 
 import type { Candle } from '@/lib/market/provider';
 
-export const CANDLE_TTL_LIVE_MS = 30 * 1000;
+export const CANDLE_TTL_LIVE_MS = 5 * 1000; // the floor of Settings → Live prices
 export const CANDLE_TTL_CLOSED_MS = 5 * 60 * 1000;
 const MAX_ENTRIES = 64;
 

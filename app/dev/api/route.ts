@@ -132,6 +132,9 @@ export async function POST(request: NextRequest) {
       case 'fill-queued':
         extra.filled = await cmd.fillQueued();
         break;
+      case 'automate':
+        extra.automation = await cmd.automate();
+        break;
       case 'deposit': {
         const email = body.email ? str(body.email, 'email') : getDevState().user;
         if (!email) throw new Error('No dev user; pass email');

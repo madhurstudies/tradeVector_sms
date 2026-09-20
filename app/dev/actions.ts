@@ -113,3 +113,15 @@ export async function clearStateAction(): Promise<never> {
     return { to: devUrl({ notice: 'Dev state cleared — back to env defaults.' }) };
   });
 }
+
+/** Stops / targets / resting limits / square-off / corporate actions, now, for everyone — what the jobs do. */
+export async function automateAction(): Promise<never> {
+  return run(async () => {
+    const r = await cmd.automate();
+    return {
+      to: devUrl({
+        notice: `Automation: limits ${r.limitsFilled} filled / ${r.limitsRejected} rejected · stops ${r.stopsHit} · targets ${r.targetsHit} · squared off ${r.squaredOff} · corporate ${r.corporateApplied} applied · waiting ${r.waiting}`,
+      }),
+    };
+  });
+}

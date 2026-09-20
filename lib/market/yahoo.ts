@@ -18,7 +18,8 @@
 import type { Exchange } from '@/lib/charges/types';
 import { max, min, rupeesToPaise, type Paise } from '@/lib/money';
 import { encodeYahooSymbol } from './instrument-master';
-import type { Candle, Quote, QuoteProvider } from './provider';
+import { istDateKey } from '@/lib/time/ist';
+import type { Candle, CorporateEvent, Quote, QuoteProvider } from './provider';
 import type { Timeframe } from './timeframes';
 
 const SUFFIX: Record<Exchange, string> = { NSE: '.NS', BSE: '.BO' };
@@ -50,12 +51,18 @@ interface ChartQuoteArrays {
   volume?: Array<number | null>;
 }
 
+interface ChartEvents {
+  splits?: Record<string, { date?: number; numerator?: number; denominator?: number; splitRatio?: string }>;
+  dividends?: Record<string, { date?: number; amount?: number }>;
+}
+
 interface ChartResponse {
   chart?: {
     result?: Array<{
       meta?: ChartMeta;
       timestamp?: number[];
       indicators?: { quote?: ChartQuoteArrays[] };
+      events?: ChartEvents;
     }> | null;
     error?: { code?: string; description?: string } | null;
   };
@@ -129,6 +136,29 @@ export function parseYahooCandles(body: unknown): Candle[] {
   return [...byTime.entries()].sort((a, b) => a[0] - b[0]).map(([, c]) => c);
 }
 
+/**
+ * The `events` block of a chart response → corporate events. Yahoo words a
+ * split as numerator:denominator with numerator the new share count
+ * ("5:1" for one share becoming five), which is the exchange's `1:5`; a
+ * bonus arrives as a split too (a 1:1 bonus is a 2:1 split), so it is
+ * recorded as a SPLIT with the equivalent ratio. Dividends are per share.
+ */
+export function parseYahooEvents(body: unknown): CorporateEvent[] {
+  const events = (body as ChartResponse)?.chart?.result?.[0]?.events;
+  if (!events) return [];
+  const out: CorporateEvent[] = [];
+  for (const s of Object.values(events.splits ?? {})) {
+    if (typeof s.date !== 'number' || typeof s.numerator !== 'number' || typeof s.denominator !== 'number') continue;
+    if (s.numerator <= 0 || s.denominator <= 0 || s.numerator === s.denominator) continue;
+    out.push({ actionType: 'SPLIT', exDate: istDateKey(new Date(s.date * 1000)), ratioFrom: s.denominator, ratioTo: s.numerator });
+  }
+  for (const d of Object.values(events.dividends ?? {})) {
+    if (typeof d.date !== 'number' || typeof d.amount !== 'number' || !(d.amount > 0)) continue;
+    out.push({ actionType: 'DIVIDEND', exDate: istDateKey(new Date(d.date * 1000)), amountPaise: rupeesToPaise(d.amount) });
+  }
+  return out.sort((a, b) => a.exDate.localeCompare(b.exDate));
+}
+
 export interface YahooProviderOptions {
   /** Injected for tests; defaults to the global fetch. */
   fetch?: typeof fetch;
@@ -169,6 +199,22 @@ export class YahooProvider implements QuoteProvider {
       if (q) out.set(unique[i]!, q);
     });
     return out;
+  }
+
+  /**
+   * Three months of daily bars with `events=div,splits` — the chart endpoint
+   * again, nothing else. A failed call throws: "no events" and "could not
+   * ask" must stay distinct, or a 429 at the open would be remembered as
+   * "no split today" by `appGetEvents` for the rest of the day.
+   */
+  async getCorporateEvents(symbol: string, exchange: Exchange): Promise<CorporateEvent[]> {
+    const url = `${BASE}${encodeYahooSymbol(toYahooSymbol(symbol, exchange))}?range=3mo&interval=1d&events=div%2Csplits`;
+    const res = await this.fetchImpl(url, {
+      headers: { 'user-agent': USER_AGENT, accept: 'application/json' },
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!res.ok) throw new Error(`events ${symbol}${SUFFIX[exchange]}: HTTP ${res.status}`);
+    return parseYahooEvents(await res.json());
   }
 
   /** One request per timeframe, `?range=…&interval=…`, the same endpoint as the quote. Nothing is stored. */
