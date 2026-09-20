@@ -65,3 +65,12 @@ test('the bid/ask explainer: hover a level, send market orders through the book,
   await page.setViewportSize({ width: 400, height: 900 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(400);
 });
+
+test("the footer's What's new opens the changelog with the latest release on top", async ({ page }) => {
+  const { CHANGELOG } = await import('@/lib/changelog');
+  await page.goto('/dashboard');
+  await page.getByRole('link', { name: "What's new" }).click();
+  await expect(page).toHaveURL(/\/changelog/);
+  await expect(page.getByRole('heading', { name: "What's new" })).toBeVisible();
+  await expect(page.getByText(CHANGELOG[0]!.title)).toBeVisible();
+});

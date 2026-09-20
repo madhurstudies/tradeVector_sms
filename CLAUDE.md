@@ -174,6 +174,14 @@ Shorthand used below: **CHARTER** = `docs/tradeVector-project-charter.md`,
 - `npm run audit` greps for invariant violations the linter cannot see
   (raw `new Date()`, UPDATEs against append-only tables, direct Yahoo calls,
   `any`). CI runs it on every push.
+- IMPORTANT: Never `git push` on your own. Commit, then stop and ask for the
+  green flag — the push (and anything that follows it: the production
+  migration, the deploy, the jobs) happens only after the user says so.
+- After every major push (a feature commit that reaches production), add an
+  entry to `lib/changelog.ts` — the "What's new" page behind the footer link.
+  Newest first, dated the day it reached production, written for the trader
+  in plain words (what changed on the screen and in the rules), never file
+  names or internals. Small fixes and docs-only pushes do not get one.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

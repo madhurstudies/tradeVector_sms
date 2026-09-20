@@ -23,3 +23,18 @@ describe('SETUP_GUIDE', () => {
     }
   });
 });
+
+describe('changelog', () => {
+  it('has dated entries, newest first, every note a sentence', async () => {
+    const { CHANGELOG } = await import('@/lib/changelog');
+    expect(CHANGELOG.length).toBeGreaterThan(0);
+    for (let i = 0; i < CHANGELOG.length; i++) {
+      const e = CHANGELOG[i]!;
+      expect(e.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(e.title.length).toBeGreaterThan(10);
+      expect(e.notes.length).toBeGreaterThan(0);
+      for (const n of e.notes) expect(n).toMatch(/\.$/);
+      if (i > 0) expect(e.date < CHANGELOG[i - 1]!.date).toBe(true);
+    }
+  });
+});
