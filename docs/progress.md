@@ -206,14 +206,15 @@ contract note with several small trades (`docs/reference-materials.md` §1).
 
 The code is done; these are the hands-on steps only you can take.
 
-1. **Ship it** (the working tree is verified; production is still on `e340af4`
-   and has neither the automation nor the live prices):
-   `npm run db:snapshot -- production` → `DATABASE_URL=$(neonctl connection-string production) npx drizzle-kit migrate`
-   (applies `0003_automation`) → commit → push → CI green → Vercel Ready →
-   `/api/health` → `gh workflow run fill-queued-orders.yml` (fills the two
-   real orders queued on 16 Sep at that session's open — they are still
-   `QUEUED` because production never had the on-load check) →
-   `gh workflow run automation.yml`.
+1. ~~**Ship it**~~ ✅ **Shipped Sun 20 Sep as `dc76a9e`**: snapshot
+   (`.snapshots/tradevector-production-20260920T160327Z.sql.gz`, 212 KB) →
+   `0003_automation` migrated on production (4 journal rows, six new columns
+   verified) → CI green → Vercel Ready → `/api/health` ok → both jobs
+   dispatched on the new code (Sunday: `market not accepting orders —
+   skipped`, `not a trading day — skipped`). Production's queued orders #1
+   and #2 had already filled on the 17th; **#3 was queued for the 18th's
+   open, which passed — Monday's 09:35 fill job will expire it; re-queue it
+   if you still want it.**
 2. **First real trade** in a session, then the row 17 backup again.
 3. **Settings → Live prices**: pick the cadence you want on each device
    (15 s default; 5 s costs about 100k Vercel invocations a month if a tab

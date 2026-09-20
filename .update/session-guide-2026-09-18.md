@@ -82,10 +82,15 @@ Positions row's partial `held` after a cross-page navigation.
 |---|---|
 | 2.1 review → fixes → `npm run verify` | ✅ (three passes, see 0.1) |
 | 2.2 integration suite green | ✅ 115/115 (run after every round) |
-| 2.3 `graphify update` + one clean E2E run | graph ✅ · E2E: see the end of this file |
-| 2.4 `next build` + commit | build ✅ · commit: see the end of this file |
-| 2.5 snapshot → migrate → push → deploy → fill the two real orders | see the end of this file |
-| 2.6 progress.md / DECISIONS | ✅ written in the same commit |
+| 2.3 `graphify update` + one clean E2E run | ✅ graph current · E2E 28/28 (the split scenario failed twice first — that was defect 16, fixed) |
+| 2.4 `next build` + commit | ✅ build clean · `dc76a9e` (94 files, +8,663 / −249) |
+| 2.5 snapshot → migrate → push → deploy → fill the two real orders | ✅ snapshot `tradevector-production-20260920T160327Z.sql.gz` (212 KB) · `0003_automation` migrated (columns verified) · CI green · Vercel Ready · `/api/health` ok · both jobs dispatched and skipped correctly for a Sunday. Orders #1–2 had filled on the 17th already; **#3 (queued for the 18th's open) will be expired by Monday's 09:35 job — re-queue by hand if wanted** |
+| 2.6 progress.md / DECISIONS | ✅ in the same commit; §4b item 1 closed in the docs commit after it |
+
+**Next: §3 Sprint 1** — the production watch on Monday's session (Live prices
+at 5 s and 15 s, the DELAYED badge, the Vercel invocation count), the first
+real trade + snapshot, and open questions 3 and 4. Nothing in Sprint 1
+needs code except the optional Playwright-in-CI item.
 
 ---
 
